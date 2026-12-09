@@ -141,6 +141,18 @@ export interface SoundRipple {
   radius: number;
 }
 
+export interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  age: number;
+  maxAge: number;
+  size: number;
+  color: string;
+  gravity: number;
+}
+
 export interface PlayerState {
   x: number;
   y: number; // feet position
@@ -160,6 +172,8 @@ export interface PlayerState {
   dashTimer: number;
   dashCooldown: number;
   stoneCooldown: number;
+  landSquash: number;
+  throwAnim: number;
   stealthState: StealthState;
 }
 
@@ -249,6 +263,7 @@ export interface GameRuntime {
   archers: ArcherRuntime[];
   stones: StoneProjectile[];
   ripples: SoundRipple[];
+  particles: Particle[];
   collectedCoins: Set<string>;
   seenTips: Set<string>;
   pops: FloatingPop[];

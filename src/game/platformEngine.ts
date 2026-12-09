@@ -119,12 +119,15 @@ export function createInitialRuntime(reduceMotion = false): GameRuntime {
       dashTimer: 0,
       dashCooldown: 0,
       stoneCooldown: 0,
+      landSquash: 0,
+      throwAnim: 0,
       stealthState: 'VISIBLE',
     },
     guards: makeGuards(stage),
     archers: makeArchers(stage),
     stones: [],
     ripples: [],
+    particles: [],
     collectedCoins: new Set<string>(),
     seenTips: new Set<string>(),
     pops: [],
@@ -156,6 +159,7 @@ export function loadStage(state: GameRuntime, stageIndex: number, startPlaying =
   state.seenTips = new Set<string>();
   state.stones = [];
   state.ripples = [];
+  state.particles = [];
   state.pops = [];
   state.storyIndex = 0;
   state.storyPageAge = 0;
@@ -180,6 +184,8 @@ export function loadStage(state: GameRuntime, stageIndex: number, startPlaying =
     dashTimer: 0,
     dashCooldown: 0,
     stoneCooldown: 0,
+    landSquash: 0,
+    throwAnim: 0,
     stealthState: 'VISIBLE',
   };
 
@@ -210,6 +216,7 @@ export function respawnAtCheckpoint(state: GameRuntime): void {
   state.caughtTimer = 0;
   state.stones = [];
   state.ripples = [];
+  state.particles = [];
   state.player.x = spawnX;
   state.player.y = spawnY;
   state.player.vx = 0;
@@ -224,6 +231,8 @@ export function respawnAtCheckpoint(state: GameRuntime): void {
   state.player.dashTimer = 0;
   state.player.dashCooldown = 0;
   state.player.stoneCooldown = 0;
+  state.player.landSquash = 0;
+  state.player.throwAnim = 0;
   state.player.stealthState = 'VISIBLE';
 
   state.guards = makeGuards(stage);
@@ -296,6 +305,37 @@ function isSightBlockedBySolid(
   return false;
 }
 
+function spawnBurst(
+  state: GameRuntime,
+  x: number,
+  y: number,
+  count: number,
+  color: string,
+  opts?: { spreadX?: number; upSpeed?: number; gravity?: number; size?: number; life?: number }
+): void {
+  if (state.reduceMotion) return;
+  const spreadX = opts?.spreadX ?? 34;
+  const upSpeed = opts?.upSpeed ?? 42;
+  const gravity = opts?.gravity ?? 150;
+  const size = opts?.size ?? 2;
+  const life = opts?.life ?? 0.35;
+
+  for (let i = 0; i < count; i++) {
+    if (state.particles.length >= 90) state.particles.shift();
+    state.particles.push({
+      x: x + (Math.random() - 0.5) * 4,
+      y: y + (Math.random() - 0.5) * 2,
+      vx: (Math.random() - 0.5) * spreadX * 2,
+      vy: -Math.random() * upSpeed - 8,
+      age: 0,
+      maxAge: life * (0.7 + Math.random() * 0.5),
+      size,
+      color,
+      gravity,
+    });
+  }
+}
+
 function resolveSolidHorizontal(
   platforms: PlatformDef[],
   px: number,
@@ -303,8 +343,9 @@ function resolveSolidHorizontal(
   halfW: number,
   height: number,
   prevX: number
-): number {
+): { x: number; stepUpY: number | null } {
   let x = px;
+  let stepUpY: number | null = null;
   const top = py - height + 2;
   const bottom = py - 1;
   for (let i = 0; i < platforms.length; i++) {
@@ -312,6 +353,11 @@ function resolveSolidHorizontal(
     if (p.oneWay || p.kind === 'ground') continue;
     if (bottom > p.y && top < p.y + p.h) {
       if (x + halfW > p.x && x - halfW < p.x + p.w) {
+        // Parkour ledge-step forgiveness if feet are within 5px of top
+        if (py > p.y && py <= p.y + 5) {
+          stepUpY = p.y;
+          continue;
+        }
         if (prevX <= p.x) {
           x = p.x - halfW;
         } else if (prevX >= p.x + p.w) {
@@ -320,7 +366,7 @@ function resolveSolidHorizontal(
       }
     }
   }
-  return x;
+  return { x, stepUpY };
 }
 
 function distractGuardsNear(state: GameRuntime, impactX: number, impactY: number): number {
@@ -387,6 +433,8 @@ export function stepGame(
   if (p.dashTimer > 0) p.dashTimer = Math.max(0, p.dashTimer - dt);
   if (p.dashCooldown > 0) p.dashCooldown = Math.max(0, p.dashCooldown - dt);
   if (p.stoneCooldown > 0) p.stoneCooldown = Math.max(0, p.stoneCooldown - dt);
+  if (p.landSquash > 0) p.landSquash = Math.max(0, p.landSquash - dt);
+  if (p.throwAnim > 0) p.throwAnim = Math.max(0, p.throwAnim - dt);
 
   // Update floating pops
   for (let i = state.pops.length - 1; i >= 0; i--) {
@@ -404,6 +452,18 @@ export function stepGame(
     rip.age += dt;
     if (rip.age >= rip.maxAge) {
       state.ripples.splice(i, 1);
+    }
+  }
+
+  // Update particles
+  for (let i = state.particles.length - 1; i >= 0; i--) {
+    const pt = state.particles[i];
+    pt.age += dt;
+    pt.vy += pt.gravity * dt;
+    pt.x += pt.vx * dt;
+    pt.y += pt.vy * dt;
+    if (pt.age >= pt.maxAge) {
+      state.particles.splice(i, 1);
     }
   }
 
@@ -446,6 +506,7 @@ export function stepGame(
     input.throwQueued = false;
     if (p.stoneCooldown <= 0) {
       p.stoneCooldown = 0.72;
+      p.throwAnim = 0.2;
       state.stones.push({
         x: p.x + p.facing * 5,
         y: p.y - (p.crouching ? 7 : 10),
@@ -510,6 +571,12 @@ export function stepGame(
         maxAge: 0.75,
         radius: 34,
       });
+      spawnBurst(state, impactX, landY - 1, 5, '#E0D4C0', {
+        spreadX: 28,
+        upSpeed: 36,
+        size: 1,
+        life: 0.3,
+      });
 
       const lured = distractGuardsNear(state, impactX, landY);
       state.pops.push({
@@ -562,6 +629,12 @@ export function stepGame(
       if (p.vy > 20) p.vy = 20;
       events.dashed = true;
       gameAudio.play('dash');
+      spawnBurst(state, p.x - p.facing * 4, p.y - 2, 6, '#DFC496', {
+        spreadX: 30,
+        upSpeed: 28,
+        size: 2,
+        life: 0.28,
+      });
     }
   }
 
@@ -675,6 +748,12 @@ export function stepGame(
         p.crouching = false;
         p.dashTimer = 0;
         gameAudio.play('jump');
+        spawnBurst(state, p.x, p.y - 1, 4, '#DFC496', {
+          spreadX: 24,
+          upSpeed: 22,
+          size: 2,
+          life: 0.25,
+        });
       }
 
       // Variable jump height cut on release
@@ -690,19 +769,64 @@ export function stepGame(
       const prevY = p.y;
       const hitH = p.crouching ? CROUCH_H : STAND_H;
 
-      // Move X & resolve solid obstacles
+      // Move X & resolve solid obstacles with ledge forgiveness
       p.x += p.vx * dt;
       p.x = Math.max(10, Math.min(stage.worldW - 10, p.x));
-      p.x = resolveSolidHorizontal(stage.platforms, p.x, p.y, PLAYER_HALF_W, hitH, prevX);
+      const horiz = resolveSolidHorizontal(stage.platforms, p.x, p.y, PLAYER_HALF_W, hitH, prevX);
+      p.x = horiz.x;
+      if (horiz.stepUpY !== null && p.vy >= -40) {
+        p.y = horiz.stepUpY;
+        p.vy = 0;
+        p.grounded = true;
+      }
 
       // Move Y
       const wasGrounded = p.grounded;
       p.y += p.vy * dt;
       p.grounded = false;
 
+      // Leap of Faith: falling fast onto a haystack automatically cushions Zaqueu into cover!
+      let doveIntoHay = false;
+      if (!wasGrounded && p.vy > 110) {
+        for (let i = 0; i < stage.hides.length; i++) {
+          const h = stage.hides[i];
+          if (
+            h.kind === 'hay' &&
+            Math.abs(p.x - h.x) <= 13 &&
+            prevY <= h.y - 4 &&
+            p.y >= h.y - 8
+          ) {
+            p.hiddenIn = h;
+            p.x = h.x;
+            p.y = h.y;
+            p.vx = 0;
+            p.vy = 0;
+            p.grounded = true;
+            p.crouching = false;
+            doveIntoHay = true;
+            gameAudio.play('hide');
+            spawnBurst(state, h.x, h.y - 8, 9, '#EBC263', {
+              spreadX: 46,
+              upSpeed: 64,
+              size: 2,
+              life: 0.45,
+            });
+            state.pops.push({
+              x: h.x,
+              y: h.y - 16,
+              text: 'NO FENO!',
+              age: 0,
+              maxAge: 0.7,
+              color: '#9BE5A6',
+            });
+            break;
+          }
+        }
+      }
+
       // Check bouncy awnings first (Aladdin SNES!)
       let bounced = false;
-      if (p.vy >= 0) {
+      if (!doveIntoHay && p.vy >= 0) {
         for (let i = 0; i < stage.awnings.length; i++) {
           const aw = stage.awnings[i];
           if (
@@ -720,6 +844,12 @@ export function stepGame(
             bounced = true;
             events.bounced = true;
             gameAudio.play('bounce');
+            spawnBurst(state, p.x, aw.y, 7, '#FFE08A', {
+              spreadX: 42,
+              upSpeed: 54,
+              size: 2,
+              life: 0.38,
+            });
             state.pops.push({
               x: p.x,
               y: aw.y - 8,
@@ -734,7 +864,7 @@ export function stepGame(
       }
 
       // Resolve platforms vertically
-      if (!bounced) {
+      if (!doveIntoHay && !bounced) {
         for (let i = 0; i < stage.platforms.length; i++) {
           const pl = stage.platforms[i];
           if (p.x + PLAYER_HALF_W <= pl.x || p.x - PLAYER_HALF_W >= pl.x + pl.w) {
@@ -746,6 +876,13 @@ export function stepGame(
               p.y = pl.y;
               if (!wasGrounded && p.vy > 110) {
                 gameAudio.play('land');
+                p.landSquash = 0.13;
+                spawnBurst(state, p.x, p.y - 1, 5, '#D9BC8E', {
+                  spreadX: 32,
+                  upSpeed: 24,
+                  size: 2,
+                  life: 0.28,
+                });
               }
               p.vy = 0;
               p.grounded = true;
@@ -761,13 +898,13 @@ export function stepGame(
         }
       }
 
-      if (p.y > stage.groundY) {
+      if (!doveIntoHay && p.y > stage.groundY) {
         p.y = stage.groundY;
         p.vy = 0;
         p.grounded = true;
       }
 
-      if (p.grounded && Math.abs(p.vx) > 6 && p.dashTimer <= 0) {
+      if (!doveIntoHay && p.grounded && Math.abs(p.vx) > 6 && p.dashTimer <= 0) {
         p.walkPhase += dt * (p.crouching ? 6 : 11);
         p.stepTimer -= dt;
         if (p.stepTimer <= 0) {
@@ -790,6 +927,13 @@ export function stepGame(
       state.collectedCoins.add(c.id);
       events.coinCollected = true;
       gameAudio.play('coin');
+      spawnBurst(state, c.x, c.y, 6, '#FFE38A', {
+        spreadX: 34,
+        upSpeed: 44,
+        gravity: 90,
+        size: 1,
+        life: 0.4,
+      });
       state.pops.push({
         x: c.x,
         y: c.y - 4,

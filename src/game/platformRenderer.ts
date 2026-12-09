@@ -159,7 +159,7 @@ export class PlatformRenderer {
     for (let i = 0; i < stage.platforms.length; i++) {
       const pl = stage.platforms[i];
       if (pl.x + pl.w < camX - 24 || pl.x > camX + VW + 24) continue;
-      this.drawPlatform(ctx, pl, stage, pal);
+      this.drawPlatform(ctx, pl, stage, pal, state.time);
     }
 
     // 4. Climbables (trellises, ladders, masonry holds, sycamore bark)
@@ -273,6 +273,32 @@ export class PlatformRenderer {
       ctx.fillRect(sx - 1, sy - 2, 2, 2);
     }
 
+    // 14c. Action Particles (dust puffs, straw scatter, gold sparkles)
+    for (let i = 0; i < state.particles.length; i++) {
+      const pt = state.particles[i];
+      const alpha = Math.max(0, 1 - pt.age / pt.maxAge);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = pt.color;
+      ctx.fillRect(Math.round(pt.x), Math.round(pt.y), pt.size, pt.size);
+      ctx.restore();
+    }
+
+    // 14d. Ambient drifting Jericho dust motes (or golden Sycamore leaves on Stage 12)
+    if (!state.reduceMotion) {
+      const isSycamore = stage.goalKind === 'sycamore';
+      ctx.fillStyle = isSycamore ? 'rgba(255, 226, 138, 0.55)' : 'rgba(255, 236, 194, 0.28)';
+      for (let m = 0; m < 10; m++) {
+        const mx = camX + ((m * 37 + state.time * (isSycamore ? 10 : 6)) % (VW + 16)) - 8;
+        const my =
+          camY +
+          24 +
+          ((m * 29 + Math.sin(state.time * 1.4 + m) * 10 + (isSycamore ? state.time * 5 : 0)) %
+            (VH - 34));
+        ctx.fillRect(Math.round(mx), Math.round(my), isSycamore && m % 2 === 0 ? 2 : 1, 1);
+      }
+    }
+
     // 15. Floating Pops (+1, IMPULSO!, MARCO)
     for (let i = 0; i < state.pops.length; i++) {
       const pop = state.pops[i];
@@ -349,6 +375,17 @@ export class PlatformRenderer {
     ctx.arc(sunX, sunY, 10, 0, Math.PI * 2);
     ctx.fill();
 
+    // Distant soaring desert birds
+    ctx.fillStyle = pal.midCity;
+    for (let b = 0; b < 3; b++) {
+      const bx = Math.round(((b * 78 + time * (8 + b * 2)) % (VW + 30)) - 15);
+      const by = Math.round(22 + b * 12 + Math.sin(time * 2.2 + b) * 3);
+      const wing = Math.sin(time * 7 + b * 2) > 0 ? -1 : 1;
+      ctx.fillRect(bx - 2, by + wing, 2, 1);
+      ctx.fillRect(bx, by, 2, 1);
+      ctx.fillRect(bx + 2, by + wing, 2, 1);
+    }
+
     // Far Judean desert hills (0.12x parallax)
     const hillShift = Math.floor(camX * 0.12) % 120;
     const hillBase = 128 - Math.round(camY * 0.2);
@@ -422,7 +459,8 @@ export class PlatformRenderer {
     ctx: CanvasRenderingContext2D,
     pl: PlatformDef,
     stage: StageData,
-    pal: SkyPalette
+    pal: SkyPalette,
+    time: number
   ): void {
     const x = Math.round(pl.x);
     const y = Math.round(pl.y);
@@ -589,6 +627,43 @@ export class PlatformRenderer {
         ctx.fillStyle = '#C9A878';
         ctx.fillRect(wx - 1, wy + 10, 10, 2);
         ctx.fillStyle = '#2B1F19';
+      }
+
+      // Fluttering Roman / Jericho cloth banner on larger buildings
+      if (w >= 82) {
+        const bx = x + 7;
+        const by = y + 8;
+        const sway = Math.round(Math.sin(time * 3.2 + x * 0.05));
+        const isRoman = pl.tint === 'limestone';
+        ctx.fillStyle = '#52341D';
+        ctx.fillRect(bx - 1, by - 1, 8, 2);
+        ctx.fillStyle = isRoman ? '#9E2626' : '#266E6E';
+        ctx.fillRect(bx, by + 1, 6, 12);
+        ctx.fillRect(bx + sway, by + 13, 6, 4);
+        ctx.fillStyle = '#E8C268';
+        ctx.fillRect(bx + 1, by + 3, 4, 2);
+        ctx.fillRect(bx + 2, by + 7, 2, 3);
+      }
+
+      // Flickering warm rooftop brazier in dawn/dusk/sunset
+      if (
+        pl.oneWay &&
+        w >= 76 &&
+        (stage.timeOfDay === 'dawn' || stage.timeOfDay === 'dusk' || stage.timeOfDay === 'sunset')
+      ) {
+        const fx = x + w - 10;
+        const fy = y;
+        const flick = Math.sin(time * 13 + x) > 0 ? 1 : 0;
+        ctx.fillStyle = '#4A3A30';
+        ctx.fillRect(fx - 2, fy - 4, 5, 4);
+        ctx.fillStyle = 'rgba(255, 176, 72, 0.24)';
+        ctx.beginPath();
+        ctx.arc(fx, fy - 7, 9 + flick, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#FF9C3B';
+        ctx.fillRect(fx - 1, fy - 7 - flick, 3, 3 + flick);
+        ctx.fillStyle = '#FFF0A8';
+        ctx.fillRect(fx, fy - 6, 1, 2);
       }
     }
 
@@ -1088,11 +1163,18 @@ export class PlatformRenderer {
       ctx.fillRect(x - 4, y - 14, 8, 14);
     }
 
-    // Distinct Roman Legionnaire crimson helmet crest (galea) & spear
+    // Distinct Roman Legionnaire crimson helmet crest (galea), scutum shield & spear
     ctx.fillStyle = '#D42A2A';
     ctx.fillRect(x - 3, y - 17, 6, 2);
     ctx.fillStyle = '#F2C14E';
     ctx.fillRect(x - 2, y - 15, 4, 1);
+
+    // Red & gold Roman scutum shield
+    const shieldX = g.dir === 1 ? x - 5 : x + 2;
+    ctx.fillStyle = '#9C1E1E';
+    ctx.fillRect(shieldX, y - 10, 3, 7);
+    ctx.fillStyle = '#E8BE5A';
+    ctx.fillRect(shieldX + 1, y - 8, 1, 3);
 
     // Spear held forward
     ctx.fillStyle = '#7C532E';
@@ -1173,13 +1255,16 @@ export class PlatformRenderer {
       frame = Math.floor(state.time * 2.2) % 2;
     }
 
-    // Zaqueu is "de pequena estatura" -> nimble 0.90 height scale (and 0.72 when crouching or rolling)
+    // Zaqueu is "de pequena estatura" -> nimble 0.90 height scale + juicy squash-and-stretch
     const isRolling = p.dashTimer > 0;
-    const scaleY = p.crouching || isRolling ? 0.72 : 0.9;
-    const scaleX = p.crouching || isRolling ? 1.12 : 0.95;
+    const squashFactor = p.landSquash > 0 ? p.landSquash / 0.13 : 0;
+    const stretchJump = !p.grounded && !p.climbing && Math.abs(p.vy) > 95 ? 0.08 : 0;
+    const baseY = p.crouching || isRolling ? 0.72 : 0.9;
+    const baseX = p.crouching || isRolling ? 1.12 : 0.95;
+    const scaleY = baseY - squashFactor * 0.14 + stretchJump;
+    const scaleX = baseX + squashFactor * 0.14 - stretchJump * 0.5;
 
     if (isRolling) {
-      // Subtle agile dash afterimage
       drawSpriteFrame(ctx, 'guer', frame, x - p.facing * 5, y, {
         flipX: p.facing === -1,
         scaleX,
@@ -1198,9 +1283,27 @@ export class PlatformRenderer {
       ctx.fillRect(x - 4, y - 12, 8, 12);
     }
 
-    // Subtle Judean gold scarf/sash highlight so Zaqueu reads unmistakably against warm walls
+    // Flowing Judean gold sash & fluttering scarf tail (Aladdin SNES silhouette polish!)
+    const sashY = y - (p.crouching || isRolling ? 6 : 8);
     ctx.fillStyle = '#F2C96B';
-    ctx.fillRect(x - 2, y - (p.crouching || isRolling ? 6 : 8), 4, 2);
+    ctx.fillRect(x - 2, sashY, 4, 2);
+
+    const movingFast = Math.abs(p.vx) > 25 || !p.grounded || isRolling;
+    const flutter = Math.round(Math.sin(state.time * (movingFast ? 18 : 5)) * 1);
+    const tailLen = isRolling ? 6 : movingFast ? 4 : 2;
+    ctx.fillStyle = '#D99E38';
+    ctx.fillRect(
+      p.facing === 1 ? x - 2 - tailLen : x + 2,
+      sashY + (p.vy < -20 ? 1 : 0) + flutter,
+      tailLen,
+      2
+    );
+
+    // Quick stone-throw arm flash
+    if (p.throwAnim > 0) {
+      ctx.fillStyle = '#F2D2A9';
+      ctx.fillRect(x + p.facing * 5, sashY - 2, 2, 2);
+    }
   }
 
   // =========================================================================
