@@ -20,13 +20,17 @@ export interface StepEvents {
   stageCleared?: boolean;
   storyStarted?: boolean;
   coinCollected?: boolean;
+  stoneLanded?: boolean;
+  dashed?: boolean;
 }
 
 const RUN_SPEED = 78;
 const CROUCH_SPEED = 38;
+const DASH_SPEED = 162;
 const CLIMB_UP_SPEED = 56;
 const CLIMB_DOWN_SPEED = 64;
 const GRAVITY = 470;
+const STONE_GRAVITY = 430;
 const MAX_FALL = 235;
 const JUMP_VY = -182;
 const PLAYER_HALF_W = 4.5;
@@ -53,6 +57,8 @@ export function createInputState(): InputState {
     jumpQueued: false,
     jumpHeld: false,
     actQueued: false,
+    throwQueued: false,
+    dashQueued: false,
   };
 }
 
@@ -66,6 +72,8 @@ function makeGuards(stage: StageData): GuardRuntime[] {
     pauseTimer: 0,
     suspicion: 0,
     alertTimer: 0,
+    investigateX: null,
+    investigateTimer: 0,
     walkPhase: 0,
     sawPlayer: false,
   }));
@@ -108,10 +116,15 @@ export function createInitialRuntime(reduceMotion = false): GameRuntime {
       walkPhase: 0,
       stepTimer: 0,
       bounceFlash: 0,
+      dashTimer: 0,
+      dashCooldown: 0,
+      stoneCooldown: 0,
       stealthState: 'VISIBLE',
     },
     guards: makeGuards(stage),
     archers: makeArchers(stage),
+    stones: [],
+    ripples: [],
     collectedCoins: new Set<string>(),
     seenTips: new Set<string>(),
     pops: [],
@@ -141,6 +154,8 @@ export function loadStage(state: GameRuntime, stageIndex: number, startPlaying =
   state.caughtTimer = 0;
   state.collectedCoins = new Set<string>();
   state.seenTips = new Set<string>();
+  state.stones = [];
+  state.ripples = [];
   state.pops = [];
   state.storyIndex = 0;
   state.storyPageAge = 0;
@@ -162,6 +177,9 @@ export function loadStage(state: GameRuntime, stageIndex: number, startPlaying =
     walkPhase: 0,
     stepTimer: 0,
     bounceFlash: 0,
+    dashTimer: 0,
+    dashCooldown: 0,
+    stoneCooldown: 0,
     stealthState: 'VISIBLE',
   };
 
@@ -190,6 +208,8 @@ export function respawnAtCheckpoint(state: GameRuntime): void {
     state.checkpointReached && stage.checkpointY != null ? stage.checkpointY : stage.spawnY;
 
   state.caughtTimer = 0;
+  state.stones = [];
+  state.ripples = [];
   state.player.x = spawnX;
   state.player.y = spawnY;
   state.player.vx = 0;
@@ -201,6 +221,9 @@ export function respawnAtCheckpoint(state: GameRuntime): void {
   state.player.hiddenIn = null;
   state.player.coyoteTimer = 0;
   state.player.jumpBuffer = 0;
+  state.player.dashTimer = 0;
+  state.player.dashCooldown = 0;
+  state.player.stoneCooldown = 0;
   state.player.stealthState = 'VISIBLE';
 
   state.guards = makeGuards(stage);
@@ -300,6 +323,26 @@ function resolveSolidHorizontal(
   return x;
 }
 
+function distractGuardsNear(state: GameRuntime, impactX: number, impactY: number): number {
+  let lured = 0;
+  for (let i = 0; i < state.guards.length; i++) {
+    const g = state.guards[i];
+    if (g.state === 'alert') continue;
+    const dx = Math.abs(impactX - g.x);
+    const dy = Math.abs(impactY - g.y);
+    if (dx <= 108 && dy <= 34) {
+      const targetX = Math.max(g.x0 - 26, Math.min(g.x1 + 26, impactX));
+      g.state = 'investigate';
+      g.investigateX = targetX;
+      g.investigateTimer = 3.8;
+      g.dir = targetX >= g.x ? 1 : -1;
+      g.suspicion = Math.max(g.suspicion, 0.25);
+      lured += 1;
+    }
+  }
+  return lured;
+}
+
 export function stepGame(
   state: GameRuntime,
   input: InputState,
@@ -313,12 +356,16 @@ export function stepGame(
     state.storyPageAge += dt;
     input.jumpQueued = false;
     input.actQueued = false;
+    input.throwQueued = false;
+    input.dashQueued = false;
     return events;
   }
 
   if (state.mode !== 'PLAYING') {
     input.jumpQueued = false;
     input.actQueued = false;
+    input.throwQueued = false;
+    input.dashQueued = false;
     return events;
   }
 
@@ -336,9 +383,10 @@ export function stepGame(
     state.shakeTimer = Math.max(0, state.shakeTimer - dt);
   }
 
-  if (p.bounceFlash > 0) {
-    p.bounceFlash = Math.max(0, p.bounceFlash - dt);
-  }
+  if (p.bounceFlash > 0) p.bounceFlash = Math.max(0, p.bounceFlash - dt);
+  if (p.dashTimer > 0) p.dashTimer = Math.max(0, p.dashTimer - dt);
+  if (p.dashCooldown > 0) p.dashCooldown = Math.max(0, p.dashCooldown - dt);
+  if (p.stoneCooldown > 0) p.stoneCooldown = Math.max(0, p.stoneCooldown - dt);
 
   // Update floating pops
   for (let i = state.pops.length - 1; i >= 0; i--) {
@@ -350,11 +398,22 @@ export function stepGame(
     }
   }
 
+  // Update sound ripples
+  for (let i = state.ripples.length - 1; i >= 0; i--) {
+    const rip = state.ripples[i];
+    rip.age += dt;
+    if (rip.age >= rip.maxAge) {
+      state.ripples.splice(i, 1);
+    }
+  }
+
   // Handle caught pause before respawning
   if (state.caughtTimer > 0) {
     state.caughtTimer = Math.max(0, state.caughtTimer - dt);
     input.jumpQueued = false;
     input.actQueued = false;
+    input.throwQueued = false;
+    input.dashQueued = false;
     if (state.caughtTimer === 0) {
       respawnAtCheckpoint(state);
     }
@@ -371,7 +430,7 @@ export function stepGame(
   const wantCrouch = input.crouch || input.padCrouch || input.gpCrouch;
 
   const moveX = (moveRight ? 1 : 0) - (moveLeft ? 1 : 0);
-  if (moveX !== 0 && !p.hiddenIn) {
+  if (moveX !== 0) {
     p.facing = moveX > 0 ? 1 : -1;
   }
 
@@ -382,10 +441,92 @@ export function stepGame(
     p.jumpBuffer = Math.max(0, p.jumpBuffer - dt);
   }
 
+  // ========================== THROW STONE (Y / △) ==========================
+  if (input.throwQueued) {
+    input.throwQueued = false;
+    if (p.stoneCooldown <= 0) {
+      p.stoneCooldown = 0.72;
+      state.stones.push({
+        x: p.x + p.facing * 5,
+        y: p.y - (p.crouching ? 7 : 10),
+        vx: p.facing * 126,
+        vy: -124,
+        age: 0,
+      });
+      gameAudio.play('stoneThrow');
+    }
+  }
+
+  // Update stones in flight
+  for (let i = state.stones.length - 1; i >= 0; i--) {
+    const st = state.stones[i];
+    const prevY = st.y;
+    st.age += dt;
+    st.vy += STONE_GRAVITY * dt;
+    st.x += st.vx * dt;
+    st.y += st.vy * dt;
+
+    let hit = false;
+    let landY = st.y;
+
+    // Out of bounds
+    if (st.x < 4 || st.x > stage.worldW - 4 || st.age > 2.2) {
+      state.stones.splice(i, 1);
+      continue;
+    }
+
+    // Platform collision for stone
+    for (let j = 0; j < stage.platforms.length; j++) {
+      const pl = stage.platforms[j];
+      if (st.x >= pl.x && st.x <= pl.x + pl.w) {
+        if (st.vy >= 0 && prevY <= pl.y + 4 && st.y >= pl.y) {
+          hit = true;
+          landY = pl.y;
+          break;
+        }
+        if (!pl.oneWay && pl.kind !== 'ground' && st.y > pl.y && st.y < pl.y + pl.h) {
+          // Bounce off solid wall face
+          st.vx = -st.vx * 0.4;
+          st.x += Math.sign(st.vx) * 2;
+        }
+      }
+    }
+
+    if (!hit && st.y >= stage.groundY) {
+      hit = true;
+      landY = stage.groundY;
+    }
+
+    if (hit) {
+      const impactX = st.x;
+      state.stones.splice(i, 1);
+      events.stoneLanded = true;
+      gameAudio.play('stoneLand');
+
+      state.ripples.push({
+        x: impactX,
+        y: landY,
+        age: 0,
+        maxAge: 0.75,
+        radius: 34,
+      });
+
+      const lured = distractGuardsNear(state, impactX, landY);
+      state.pops.push({
+        x: impactX,
+        y: landY - 8,
+        text: lured > 0 ? 'DISTRAÍDO!' : '*PLOC*',
+        age: 0,
+        maxAge: 0.75,
+        color: lured > 0 ? '#8BE9FD' : '#E5D5B8',
+      });
+    }
+  }
+
   // Nearby hide check
   p.nearbyHide = findNearbyHide(stage, p.x, p.y);
 
-  // Toggle hide
+  // Toggle hide (X / □ / E)
   if (input.actQueued) {
     input.actQueued = false;
     if (p.hiddenIn) {
@@ -398,15 +539,30 @@ export function stepGame(
       p.vx = 0;
       p.vy = 0;
       p.crouching = false;
+      p.dashTimer = 0;
       gameAudio.play('hide');
     }
   }
 
-  // Allow jumping or pressing move + jump to exit hiding cleanly
+  // Allow jumping to exit hiding cleanly
   if (p.hiddenIn && p.jumpBuffer > 0) {
     p.hiddenIn = null;
     p.jumpBuffer = 0;
     gameAudio.play('unhide');
+  }
+
+  // Agile Roll / Dash (R / R1 / RB)
+  if (input.dashQueued) {
+    input.dashQueued = false;
+    if (!p.hiddenIn && !p.climbing && p.dashCooldown <= 0) {
+      p.dashTimer = 0.17;
+      p.dashCooldown = 0.85;
+      p.crouching = false;
+      p.vx = p.facing * DASH_SPEED;
+      if (p.vy > 20) p.vy = 20;
+      events.dashed = true;
+      gameAudio.play('dash');
+    }
   }
 
   // ========================== PLAYER MOVEMENT ==========================
@@ -414,7 +570,7 @@ export function stepGame(
     const climbable = findOverlappingClimbable(stage, p.x, p.y);
 
     // Grab climbable
-    if (!p.climbing && climbable) {
+    if (!p.climbing && climbable && p.dashTimer <= 0) {
       const wantGrabUp = moveUp && p.y > climbable.y + 4;
       const wantGrabDown = moveDown && p.y < climbable.y + climbable.h - 4;
       if (wantGrabUp || wantGrabDown) {
@@ -456,7 +612,6 @@ export function stepGame(
           p.jumpBuffer = 0;
           gameAudio.play('jump');
         } else if (p.y <= climbable.y + 1 && moveUp) {
-          // Smoothly crest onto top ledge / platform
           p.y = climbable.y;
           p.climbing = false;
           p.vy = -65;
@@ -470,15 +625,19 @@ export function stepGame(
       }
     } else {
       // Standard 2D platformer movement
-      p.crouching = p.grounded && (wantCrouch || moveDown);
-
-      const targetSpeed = p.crouching ? CROUCH_SPEED : RUN_SPEED;
-      const targetVx = moveX * targetSpeed;
-      const accel = p.grounded ? 720 : 460;
-      if (p.vx < targetVx) {
-        p.vx = Math.min(targetVx, p.vx + accel * dt);
-      } else if (p.vx > targetVx) {
-        p.vx = Math.max(targetVx, p.vx - accel * dt);
+      if (p.dashTimer > 0) {
+        p.crouching = false;
+        p.vx = p.facing * DASH_SPEED;
+      } else {
+        p.crouching = p.grounded && (wantCrouch || moveDown);
+        const targetSpeed = p.crouching ? CROUCH_SPEED : RUN_SPEED;
+        const targetVx = moveX * targetSpeed;
+        const accel = p.grounded ? 720 : 460;
+        if (p.vx < targetVx) {
+          p.vx = Math.min(targetVx, p.vx + accel * dt);
+        } else if (p.vx > targetVx) {
+          p.vx = Math.max(targetVx, p.vx - accel * dt);
+        }
       }
 
       if (p.grounded) {
@@ -514,6 +673,7 @@ export function stepGame(
         p.coyoteTimer = 0;
         p.jumpBuffer = 0;
         p.crouching = false;
+        p.dashTimer = 0;
         gameAudio.play('jump');
       }
 
@@ -523,7 +683,8 @@ export function stepGame(
       }
 
       // Apply gravity
-      p.vy = Math.min(MAX_FALL, p.vy + GRAVITY * dt);
+      const grav = p.dashTimer > 0 ? GRAVITY * 0.45 : GRAVITY;
+      p.vy = Math.min(MAX_FALL, p.vy + grav * dt);
 
       const prevX = p.x;
       const prevY = p.y;
@@ -555,6 +716,7 @@ export function stepGame(
             p.grounded = false;
             p.coyoteTimer = 0;
             p.bounceFlash = 0.25;
+            p.dashTimer = 0;
             bounced = true;
             events.bounced = true;
             gameAudio.play('bounce');
@@ -580,7 +742,6 @@ export function stepGame(
           }
 
           if (p.vy >= 0) {
-            // Landing on top
             if (prevY <= pl.y + 4 && p.y >= pl.y) {
               p.y = pl.y;
               if (!wasGrounded && p.vy > 110) {
@@ -590,7 +751,6 @@ export function stepGame(
               p.grounded = true;
             }
           } else if (!pl.oneWay && pl.kind !== 'ground') {
-            // Head bump against solid block underside
             const prevTop = prevY - hitH;
             const curTop = p.y - hitH;
             if (prevTop >= pl.y + pl.h - 3 && curTop <= pl.y + pl.h) {
@@ -601,15 +761,13 @@ export function stepGame(
         }
       }
 
-      // Safety floor clamp
       if (p.y > stage.groundY) {
         p.y = stage.groundY;
         p.vy = 0;
         p.grounded = true;
       }
 
-      // Footsteps & walk phase
-      if (p.grounded && Math.abs(p.vx) > 6) {
+      if (p.grounded && Math.abs(p.vx) > 6 && p.dashTimer <= 0) {
         p.walkPhase += dt * (p.crouching ? 6 : 11);
         p.stepTimer -= dt;
         if (p.stepTimer <= 0) {
@@ -643,18 +801,16 @@ export function stepGame(
     }
   }
 
-  // Trigger tips
   for (let i = 0; i < stage.tips.length; i++) {
     const tip = stage.tips[i];
     if (!state.seenTips.has(tip.id) && p.x >= tip.x) {
       state.seenTips.add(tip.id);
       state.bannerText = tip.text;
       state.bannerKind = 'tip';
-      state.bannerTimer = 5.4;
+      state.bannerTimer = 5.6;
     }
   }
 
-  // Checkpoint trigger
   if (
     !state.checkpointReached &&
     stage.checkpointX != null &&
@@ -710,6 +866,7 @@ export function stepGame(
         if (prevSusp < 1 && g.suspicion >= 1) {
           g.state = 'alert';
           g.alertTimer = 0.72;
+          g.investigateX = null;
           gameAudio.play('alert');
         } else if (g.suspicion >= 0.35 && g.state !== 'alert') {
           g.state = 'suspicious';
@@ -725,7 +882,7 @@ export function stepGame(
           g.state = 'patrol';
         }
       } else if (g.state === 'suspicious' && g.suspicion < 0.15) {
-        g.state = 'patrol';
+        g.state = g.investigateX != null ? 'investigate' : 'patrol';
       }
     }
 
@@ -748,8 +905,23 @@ export function stepGame(
       }
     } else if (g.state === 'suspicious') {
       anyAlert = true;
-      // Stand & peer
       g.walkPhase = 0;
+    } else if (g.state === 'investigate') {
+      // Distracted by Zaqueu's pebble! Walks to the sound & inspects it
+      const target = g.investigateX ?? g.x;
+      const dx = target - g.x;
+      if (Math.abs(dx) > 5) {
+        g.dir = dx >= 0 ? 1 : -1;
+        g.x += g.dir * g.speed * 1.15 * dt;
+        g.walkPhase += dt * 8.5;
+      } else {
+        g.walkPhase = 0;
+        g.investigateTimer -= dt;
+        if (g.investigateTimer <= 0) {
+          g.investigateX = null;
+          g.state = 'patrol';
+        }
+      }
     } else if (g.state === 'pause') {
       g.pauseTimer -= dt;
       g.walkPhase = 0;
@@ -758,7 +930,6 @@ export function stepGame(
         g.state = 'patrol';
       }
     } else {
-      // Patrol
       g.x += g.dir * g.speed * dt;
       g.walkPhase += dt * 7;
       if (g.dir === 1 && g.x >= g.x1) {
@@ -802,7 +973,6 @@ export function stepGame(
     }
   }
 
-  // Handle caught trigger
   if (caughtNow) {
     state.caughtCount += 1;
     state.caughtTimer = 0.9;
@@ -869,7 +1039,6 @@ export function stepGame(
   const lerpX = state.reduceMotion ? 1 : 1 - Math.exp(-8 * dt);
   state.camX += (targetCamX - state.camX) * lerpX;
 
-  // Vertical camera pans up smoothly when Zaqueu climbs high towers or the Sycamore tree
   const desiredCamY = Math.min(0, Math.max(-72, p.y - VH * 0.64));
   const lerpY = state.reduceMotion ? 1 : 1 - Math.exp(-6.5 * dt);
   state.camY += (desiredCamY - state.camY) * lerpY;
@@ -886,11 +1055,11 @@ export function buildHudSnapshot(state: GameRuntime): HudSnapshot {
 
   let nearPrompt: string | null = null;
   if (p.hiddenIn) {
-    nearPrompt = `Escondido (${p.hiddenIn.label}) · E para sair`;
+    nearPrompt = `Escondido (${p.hiddenIn.label}) · X sair · Y jogar pedra`;
   } else if (p.nearbyHide && p.grounded && !p.climbing) {
-    nearPrompt = `E · Esconder em ${p.nearbyHide.label}`;
+    nearPrompt = `Esconder em ${p.nearbyHide.label} (X / E)`;
   } else if (p.climbing) {
-    nearPrompt = '↑ ↓ Escalar · Espaço para saltar';
+    nearPrompt = '↑ ↓ Escalar · A/Espaço saltar';
   }
 
   const page = JESUS_ENCOUNTER_PAGES[state.storyIndex] ?? JESUS_ENCOUNTER_PAGES[0];
@@ -913,6 +1082,8 @@ export function buildHudSnapshot(state: GameRuntime): HudSnapshot {
     isHidden: Boolean(p.hiddenIn),
     isCrouching: p.crouching,
     isClimbing: p.climbing,
+    stoneReady: p.stoneCooldown <= 0,
+    dashReady: p.dashCooldown <= 0,
     storyIndex: state.storyIndex,
     storyVerse: page.verse,
     storyText: page.text,

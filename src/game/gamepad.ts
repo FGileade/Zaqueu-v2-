@@ -9,8 +9,10 @@ export interface GamepadFrameInput {
   jumpHeld: boolean;
   jumpPressed: boolean;
   actPressed: boolean;
+  throwPressed: boolean;
+  dashPressed: boolean;
   pausePressed: boolean;
-  restartPressed: boolean;
+  selectPressed: boolean;
 }
 
 const DEADZONE = 0.28;
@@ -18,8 +20,10 @@ const DEADZONE = 0.28;
 export class GamepadController {
   private prevJump = false;
   private prevAct = false;
+  private prevThrow = false;
+  private prevDash = false;
   private prevPause = false;
-  private prevRestart = false;
+  private prevSelect = false;
   private activeIndex: number | null = null;
   private activeName: string | null = null;
   private onStatusChange?: (connected: boolean, name: string | null) => void;
@@ -41,8 +45,10 @@ export class GamepadController {
         this.activeName = null;
         this.prevJump = false;
         this.prevAct = false;
+        this.prevThrow = false;
+        this.prevDash = false;
         this.prevPause = false;
-        this.prevRestart = false;
+        this.prevSelect = false;
         const next = this.findActiveGamepad();
         if (next) {
           this.activeIndex = next.index;
@@ -127,8 +133,10 @@ export class GamepadController {
     if (!pad) {
       this.prevJump = false;
       this.prevAct = false;
+      this.prevThrow = false;
+      this.prevDash = false;
       this.prevPause = false;
-      this.prevRestart = false;
+      this.prevSelect = false;
       return {
         connected: false,
         name: null,
@@ -140,8 +148,10 @@ export class GamepadController {
         jumpHeld: false,
         jumpPressed: false,
         actPressed: false,
+        throwPressed: false,
+        dashPressed: false,
         pausePressed: false,
-        restartPressed: false,
+        selectPressed: false,
       };
     }
 
@@ -153,29 +163,39 @@ export class GamepadController {
     const left = this.isPressed(pad, 14) || axX < -DEADZONE;
     const right = this.isPressed(pad, 15) || axX > DEADZONE;
 
-    // A / Cross (0) = Jump (SNES / Platformer standard!)
+    // Button 0 (A / Cross / B-bottom) = Jump
     const jumpNow = this.isPressed(pad, 0);
     const jumpPressed = jumpNow && !this.prevJump;
     this.prevJump = jumpNow;
 
-    // X / Square (2) or Y / Triangle (3) = Hide / Interact
-    const actNow = this.isPressed(pad, 2) || this.isPressed(pad, 3);
+    // Button 2 (X / Square) = Hide / Interact
+    const actNow = this.isPressed(pad, 2);
     const actPressed = actNow && !this.prevAct;
     this.prevAct = actNow;
 
-    // B / Circle (1), LB (4), or LT (6) = Crouch / Stealth
+    // Button 3 (Y / Triangle) = Throw Stone to distract Roman guards!
+    const throwNow = this.isPressed(pad, 3);
+    const throwPressed = throwNow && !this.prevThrow;
+    this.prevThrow = throwNow;
+
+    // Button 5 (RB / R1) or 7 (RT / R2) = Agile Roll / Dash
+    const dashNow = this.isPressed(pad, 5) || this.isPressed(pad, 7);
+    const dashPressed = dashNow && !this.prevDash;
+    this.prevDash = dashNow;
+
+    // Button 1 (B / Circle), 4 (LB / L1), 6 (LT / L2), or Down = Crouch / Stealth
     const crouch =
       down || this.isPressed(pad, 1) || this.isPressed(pad, 4) || this.isPressed(pad, 6);
 
-    // Start (9) = Pause / Confirm
+    // Button 9 (Start / Options / +) = Pause / Confirm
     const pauseNow = this.isPressed(pad, 9);
     const pausePressed = pauseNow && !this.prevPause;
     this.prevPause = pauseNow;
 
-    // Select / Back (8) = Restart
-    const restartNow = this.isPressed(pad, 8);
-    const restartPressed = restartNow && !this.prevRestart;
-    this.prevRestart = restartNow;
+    // Button 8 (Select / View / Share / -) = Stage Select
+    const selectNow = this.isPressed(pad, 8);
+    const selectPressed = selectNow && !this.prevSelect;
+    this.prevSelect = selectNow;
 
     return {
       connected: true,
@@ -188,8 +208,10 @@ export class GamepadController {
       jumpHeld: jumpNow,
       jumpPressed,
       actPressed,
+      throwPressed,
+      dashPressed,
       pausePressed,
-      restartPressed,
+      selectPressed,
     };
   }
 

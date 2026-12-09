@@ -123,6 +123,24 @@ export interface StoryPage {
   text: string;
 }
 
+export type GamepadTheme = 'xbox' | 'playstation' | 'nintendo';
+
+export interface StoneProjectile {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  age: number;
+}
+
+export interface SoundRipple {
+  x: number;
+  y: number;
+  age: number;
+  maxAge: number;
+  radius: number;
+}
+
 export interface PlayerState {
   x: number;
   y: number; // feet position
@@ -139,10 +157,13 @@ export interface PlayerState {
   walkPhase: number;
   stepTimer: number;
   bounceFlash: number;
+  dashTimer: number;
+  dashCooldown: number;
+  stoneCooldown: number;
   stealthState: StealthState;
 }
 
-export type GuardAIState = 'patrol' | 'pause' | 'suspicious' | 'alert';
+export type GuardAIState = 'patrol' | 'pause' | 'investigate' | 'suspicious' | 'alert';
 
 export interface GuardRuntime extends RomanGuardDef {
   x: number;
@@ -152,6 +173,8 @@ export interface GuardRuntime extends RomanGuardDef {
   pauseTimer: number;
   suspicion: number; // 0..1
   alertTimer: number;
+  investigateX: number | null;
+  investigateTimer: number;
   walkPhase: number;
   sawPlayer: boolean;
 }
@@ -191,7 +214,7 @@ export interface InputState {
   left: boolean;
   right: boolean;
   crouch: boolean;
-  // Touch
+  // Touch / On-screen Gamepad
   padUp: boolean;
   padDown: boolean;
   padLeft: boolean;
@@ -207,6 +230,8 @@ export interface InputState {
   jumpQueued: boolean;
   jumpHeld: boolean;
   actQueued: boolean;
+  throwQueued: boolean;
+  dashQueued: boolean;
 }
 
 export interface GameRuntime {
@@ -222,6 +247,8 @@ export interface GameRuntime {
   player: PlayerState;
   guards: GuardRuntime[];
   archers: ArcherRuntime[];
+  stones: StoneProjectile[];
+  ripples: SoundRipple[];
   collectedCoins: Set<string>;
   seenTips: Set<string>;
   pops: FloatingPop[];
@@ -252,6 +279,8 @@ export interface HudSnapshot {
   isHidden: boolean;
   isCrouching: boolean;
   isClimbing: boolean;
+  stoneReady: boolean;
+  dashReady: boolean;
   storyIndex: number;
   storyVerse: string;
   storyText: string;

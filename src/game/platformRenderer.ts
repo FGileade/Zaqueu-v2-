@@ -247,6 +247,32 @@ export class PlatformRenderer {
       this.drawZacchaeus(ctx, state);
     }
 
+    // 14b. Distraction Stones & Expanding Sound Ripples
+    for (let i = 0; i < state.ripples.length; i++) {
+      const r = state.ripples[i];
+      const t = r.age / r.maxAge;
+      const rad = Math.max(2, Math.round(r.radius * t));
+      ctx.save();
+      ctx.strokeStyle = `rgba(139, 233, 253, ${Math.max(0, 0.85 * (1 - t))})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(Math.round(r.x), Math.round(r.y - 1), rad, Math.max(1, Math.round(rad * 0.35)), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (let i = 0; i < state.stones.length; i++) {
+      const st = state.stones[i];
+      const sx = Math.round(st.x);
+      const sy = Math.round(st.y);
+      ctx.fillStyle = 'rgba(255, 240, 200, 0.35)';
+      ctx.fillRect(sx - Math.sign(st.vx) * 2, sy, 2, 2);
+      ctx.fillStyle = '#574C41';
+      ctx.fillRect(sx - 2, sy - 2, 4, 4);
+      ctx.fillStyle = '#E0D4C0';
+      ctx.fillRect(sx - 1, sy - 2, 2, 2);
+    }
+
     // 15. Floating Pops (+1, IMPULSO!, MARCO)
     for (let i = 0; i < state.pops.length; i++) {
       const pop = state.pops[i];
@@ -1048,7 +1074,7 @@ export class PlatformRenderer {
     let frame = 0;
     if (g.state === 'alert') {
       frame = 8 + (Math.floor(g.walkPhase) % 3);
-    } else if (g.state === 'patrol') {
+    } else if (g.state === 'patrol' || g.state === 'investigate') {
       frame = 2 + (Math.floor(g.walkPhase) % 6);
     } else {
       frame = 0;
@@ -1074,8 +1100,15 @@ export class PlatformRenderer {
     ctx.fillStyle = '#DCE4EC';
     ctx.fillRect(x + g.dir * 5, y - 17, 1, 3);
 
-    // Suspicion / Alert indicator
-    if (g.suspicion > 0.12 || g.state === 'alert') {
+    // Suspicion / Alert / Investigate indicator
+    if (g.state === 'investigate' && g.suspicion < 0.35) {
+      ctx.font = 'bold 8px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#140F0B';
+      ctx.fillText('?', x + 1, y - 20);
+      ctx.fillStyle = '#8BE9FD';
+      ctx.fillText('?', x, y - 21);
+    } else if (g.suspicion > 0.12 || g.state === 'alert') {
       const icon = g.state === 'alert' ? '!' : '?';
       ctx.font = 'bold 8px monospace';
       ctx.textAlign = 'center';
@@ -1140,9 +1173,20 @@ export class PlatformRenderer {
       frame = Math.floor(state.time * 2.2) % 2;
     }
 
-    // Zaqueu is "de pequena estatura" -> nimble 0.90 height scale (and 0.72 when crouching)
-    const scaleY = p.crouching ? 0.72 : 0.9;
-    const scaleX = p.crouching ? 1.06 : 0.95;
+    // Zaqueu is "de pequena estatura" -> nimble 0.90 height scale (and 0.72 when crouching or rolling)
+    const isRolling = p.dashTimer > 0;
+    const scaleY = p.crouching || isRolling ? 0.72 : 0.9;
+    const scaleX = p.crouching || isRolling ? 1.12 : 0.95;
+
+    if (isRolling) {
+      // Subtle agile dash afterimage
+      drawSpriteFrame(ctx, 'guer', frame, x - p.facing * 5, y, {
+        flipX: p.facing === -1,
+        scaleX,
+        scaleY,
+        alpha: 0.35,
+      });
+    }
 
     const drew = drawSpriteFrame(ctx, 'guer', frame, x, y, {
       flipX: p.facing === -1,
@@ -1156,7 +1200,7 @@ export class PlatformRenderer {
 
     // Subtle Judean gold scarf/sash highlight so Zaqueu reads unmistakably against warm walls
     ctx.fillStyle = '#F2C96B';
-    ctx.fillRect(x - 2, y - (p.crouching ? 6 : 8), 4, 2);
+    ctx.fillRect(x - 2, y - (p.crouching || isRolling ? 6 : 8), 4, 2);
   }
 
   // =========================================================================

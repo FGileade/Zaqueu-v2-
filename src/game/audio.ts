@@ -5,6 +5,9 @@ export type SfxType =
   | 'bounce'
   | 'climb'
   | 'land'
+  | 'dash'
+  | 'stoneThrow'
+  | 'stoneLand'
   | 'coin'
   | 'hide'
   | 'unhide'
@@ -117,6 +120,22 @@ class RetroAudioEngine {
       case 'land': {
         this.playNoiseBurst(ctx, now, 0.045, 240, 0.045, 'lowpass');
         this.playTone(ctx, now, 'sine', 110, 58, 0.05, 0.04);
+        break;
+      }
+      case 'dash': {
+        this.playNoiseBurst(ctx, now, 0.11, 900, 0.07, 'bandpass');
+        this.playTone(ctx, now, 'triangle', 320, 140, 0.1, 0.05);
+        break;
+      }
+      case 'stoneThrow': {
+        this.playNoiseBurst(ctx, now, 0.055, 1100, 0.045, 'highpass');
+        this.playTone(ctx, now, 'triangle', 420, 260, 0.065, 0.045);
+        break;
+      }
+      case 'stoneLand': {
+        this.playTone(ctx, now, 'triangle', 980, 620, 0.05, 0.075);
+        this.playTone(ctx, now + 0.045, 'sine', 1240, 820, 0.06, 0.05);
+        this.playNoiseBurst(ctx, now, 0.035, 1800, 0.04, 'bandpass');
         break;
       }
       case 'coin': {
