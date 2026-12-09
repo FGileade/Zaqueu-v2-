@@ -1,0 +1,6 @@
+{
+  "name": "A Fuga de Ir Hevel",
+  "description": "Jogo furtivo 2D em pixel art pela madrugada de Ir Hevel: atravesse vielas, oficinas a vapor e a muralha leste até a carroça de Kohelet.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

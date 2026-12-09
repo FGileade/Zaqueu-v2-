@@ -1,0 +1,8 @@
+Sprite sheets sourced from Shattered Pixel Dungeon (GPL-3.0):
+https://github.com/00-Evan/shattered-pixel-dungeon
+
+Files installed:
+- rogue.png (Guer)
+- guard.png (Guardas de Ir Hevel)
+- huntress.png (Arqueiros da muralha)
+- wandmaker.png (Kohelet)

@@ -1,0 +1,7 @@
+Environment tilesets sourced from Shattered Pixel Dungeon (GPL-3.0):
+https://github.com/00-Evan/shattered-pixel-dungeon
+
+Files installed:
+- tiles_prison.png (Trecho 1: Vielas Cinzentas, paredes, calçamento, caixotes e portas)
+- tiles_caves.png (Trecho 2: Praça das Oficinas, alvenaria industrial, chapas e fornalhas)
+- tiles_city.png (Trecho 3: Muralha do Portão Leste, muralha de calcário, pilares e portão)
