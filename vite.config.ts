@@ -12,14 +12,14 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeAssets: ['favicon.ico', 'icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
           name: 'Zaqueu: Os Telhados de Jericó',
           short_name: 'Zaqueu',
           description: 'Jogo 2D de parkour e furtividade em pixel art sobre Zaqueu em Jericó (Lucas 19:1-10) com 12 fases e modo gamepad.',
-          theme_color: '#120d0a',
-          background_color: '#120d0a',
+          theme_color: '#040c1f',
+          background_color: '#040c1f',
           display: 'standalone',
           orientation: 'any',
           start_url: '/',
