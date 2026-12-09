@@ -9,6 +9,7 @@ import {
   Monitor,
   Music,
   Play,
+  RefreshCw,
   RotateCcw,
   Settings,
   SlidersHorizontal,
@@ -20,11 +21,12 @@ import {
 import { CONSOLE_OS_THEMES } from '../game/consoleTheme';
 import type { DifficultyMode, PlayerSettings, ScreenFilterMode } from '../game/settings';
 import type { GamepadTheme, HudSnapshot } from '../game/types';
+import type { UpdateStatus } from '../hooks/useAppUpdater';
 import { CONSOLE_THEMES } from './ConsoleShell';
 import { ControllerTraceIcon } from './ControllerTraceIcon';
 import { PWAInstallButton } from './PWAInstallButton';
 
-export type SettingsCategoryId = 'audio' | 'controls' | 'display' | 'gameplay';
+export type SettingsCategoryId = 'audio' | 'controls' | 'display' | 'gameplay' | 'updates';
 
 export const SETTINGS_CATEGORIES: {
   id: SettingsCategoryId;
@@ -34,6 +36,7 @@ export const SETTINGS_CATEGORIES: {
   { id: 'controls', label: 'Controles' },
   { id: 'display', label: 'Tela' },
   { id: 'gameplay', label: 'Jogo' },
+  { id: 'updates', label: 'Atualizações' },
 ];
 
 export const SETTINGS_ROW_COUNTS: Record<SettingsCategoryId, number> = {
@@ -41,6 +44,7 @@ export const SETTINGS_ROW_COUNTS: Record<SettingsCategoryId, number> = {
   controls: 3,
   display: 4,
   gameplay: 3,
+  updates: 1,
 };
 
 function useLocalClock(): string {
@@ -408,6 +412,10 @@ interface PS5SettingsMenuProps {
   onTestRumble: () => void;
   onRestoreDefaults: () => void;
   onRequestClearProgress: () => void;
+  updateStatus: UpdateStatus;
+  updateMessage: string | null;
+  isCheckingUpdate: boolean;
+  onCheckForUpdates: () => void;
   onClose: () => void;
 }
 
@@ -427,6 +435,10 @@ export const PS5SettingsMenu: React.FC<PS5SettingsMenuProps> = ({
   onTestRumble,
   onRestoreDefaults,
   onRequestClearProgress,
+  updateStatus,
+  updateMessage,
+  isCheckingUpdate,
+  onCheckForUpdates,
   onClose,
 }) => {
   const themeSpec = CONSOLE_THEMES[gamepadTheme];
@@ -441,6 +453,7 @@ export const PS5SettingsMenu: React.FC<PS5SettingsMenuProps> = ({
     controls: Gamepad2,
     display: Monitor,
     gameplay: SlidersHorizontal,
+    updates: RefreshCw,
   };
 
   const rowClass = (idx: number) =>
@@ -542,9 +555,9 @@ export const PS5SettingsMenu: React.FC<PS5SettingsMenuProps> = ({
       </div>
 
       {/* Two-Pane Body */}
-      <div className="mt-2 grid min-h-0 flex-1 grid-cols-[96px_minmax(0,1fr)] sm:grid-cols-[148px_minmax(0,1fr)] gap-2 sm:gap-3.5">
-        {/* Left Category Rail (4 Clean 1-Word Items) */}
-        <nav aria-label="Categorias" className="scroll-region flex flex-col gap-1.5 pr-0.5">
+      <div className="mt-2 grid min-h-0 flex-1 grid-cols-[106px_minmax(0,1fr)] sm:grid-cols-[152px_minmax(0,1fr)] gap-2 sm:gap-3.5">
+        {/* Left Category Rail (5 Clean Items) */}
+        <nav aria-label="Categorias" className="scroll-region flex flex-col gap-1 sm:gap-1.5 pr-0.5">
           {SETTINGS_CATEGORIES.map((cat) => {
             const active = category === cat.id;
             const railFocused = paneFocus === 'rail' && active;
@@ -558,7 +571,7 @@ export const PS5SettingsMenu: React.FC<PS5SettingsMenuProps> = ({
                   onRowFocusChange(0);
                   onPaneFocusChange('panel');
                 }}
-                className={`flex min-h-[38px] sm:min-h-[40px] items-center gap-1.5 sm:gap-2 ${osTheme.cardRadius} border px-2 sm:px-2.5 py-1.5 sm:py-2 text-left transition-all duration-150 cursor-pointer ${
+                className={`flex min-h-[30px] sm:min-h-[38px] items-center gap-1.5 sm:gap-2 ${osTheme.cardRadius} border px-2 sm:px-2.5 py-1 sm:py-1.5 text-left transition-all duration-150 cursor-pointer ${
                   railFocused
                     ? osTheme.railFocused
                     : active
@@ -567,7 +580,7 @@ export const PS5SettingsMenu: React.FC<PS5SettingsMenuProps> = ({
                 }`}
               >
                 <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
-                <span className="text-[11px] sm:text-xs font-semibold truncate">{cat.label}</span>
+                <span className="text-[10px] sm:text-xs font-semibold truncate">{cat.label}</span>
               </button>
             );
           })}
@@ -911,6 +924,59 @@ export const PS5SettingsMenu: React.FC<PS5SettingsMenuProps> = ({
                 </button>
               </div>
             </>
+          )}
+
+          {/* ---------- UPDATES ---------- */}
+          {category === 'updates' && (
+            <div
+              onMouseEnter={() => {
+                onPaneFocusChange('panel');
+                onRowFocusChange(0);
+              }}
+              className={`flex flex-col gap-2.5 ${osTheme.cardRadius} border p-3 sm:p-4 transition-all duration-150 ${
+                paneFocus === 'panel' && rowFocus === 0
+                  ? osTheme.rowFocused
+                  : `${osTheme.cardBorder} ${osTheme.cardBg}`
+              }`}
+            >
+              <div>
+                <h3 className="text-xs sm:text-sm font-bold text-white">Atualizações</h3>
+                <p className="mt-0.5 text-[11px] text-[#aebbd1]">
+                  Mantenha sua aplicação sempre atualizada.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                disabled={isCheckingUpdate}
+                aria-busy={isCheckingUpdate}
+                onClick={onCheckForUpdates}
+                className={`inline-flex min-h-[44px] w-full sm:w-auto self-start items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer disabled:opacity-70 disabled:cursor-wait ${
+                  paneFocus === 'panel' && rowFocus === 0
+                    ? osTheme.primaryBtnFocused
+                    : osTheme.primaryBtn
+                }`}
+              >
+                <RefreshCw className={`h-4 w-4 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
+                <span>Procurar Atualizações</span>
+              </button>
+
+              {updateMessage && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className={`rounded-lg border px-3 py-2 text-[11px] sm:text-xs font-medium ${
+                    updateStatus === 'updated' || updateStatus === 'up_to_date'
+                      ? 'border-[#59c282]/50 bg-[#112419]/85 text-[#bff7d3]'
+                      : updateStatus === 'error'
+                      ? 'border-[#ff6b6b]/50 bg-[#2d1212]/85 text-[#ffc7c7]'
+                      : 'border-white/15 bg-black/40 text-[#dce6f7]'
+                  }`}
+                >
+                  {updateMessage}
+                </div>
+              )}
+            </div>
           )}
         </div>
       </div>

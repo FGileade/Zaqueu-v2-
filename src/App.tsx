@@ -63,6 +63,7 @@ import {
 } from './game/settings';
 import { ensureSpritesLoaded } from './game/sprites';
 import { ensureTilesetsLoaded } from './game/tilesets';
+import { useAppUpdater } from './hooks/useAppUpdater';
 import type {
   GameMode,
   GamepadTheme,
@@ -197,6 +198,13 @@ export default function App() {
   const [settingsPane, setSettingsPane] = useState<'rail' | 'panel'>('panel');
   const [confirmResetArmed, setConfirmResetArmed] = useState(false);
   const [rumbleTested, setRumbleTested] = useState(false);
+  const updater = useAppUpdater();
+
+  useEffect(() => {
+    if (!updater.justUpdated) return;
+    const t = window.setTimeout(() => updater.dismissToast(), 5000);
+    return () => window.clearTimeout(t);
+  }, [updater.justUpdated, updater.dismissToast]);
   const settingsReturnModeRef = useRef<GameMode>('TITLE');
   const stageReturnModeRef = useRef<GameMode>('TITLE');
   const pauseReturnModeRef = useRef<GameMode>('PLAYING');
@@ -611,6 +619,16 @@ export default function App() {
           handleRestoreDefaults();
         } else if (settingsRow === 2 && action === 'confirm') {
           handleRequestClearProgress();
+        } else if (action === 'left') {
+          setSettingsPane('rail');
+          gameAudio.play('navMove');
+        }
+        return;
+      }
+
+      if (settingsCategory === 'updates') {
+        if (settingsRow === 0 && action === 'confirm') {
+          void updater.checkForUpdates();
         } else if (action === 'left') {
           setSettingsPane('rail');
           gameAudio.play('navMove');
@@ -1355,6 +1373,10 @@ export default function App() {
               onTestRumble={handleTestRumble}
               onRestoreDefaults={handleRestoreDefaults}
               onRequestClearProgress={handleRequestClearProgress}
+              updateStatus={updater.status}
+              updateMessage={updater.message}
+              isCheckingUpdate={updater.isBusy}
+              onCheckForUpdates={() => void updater.checkForUpdates()}
               onClose={closeSettings}
             />
           )}
@@ -1514,6 +1536,17 @@ export default function App() {
           )}
         </div>
       </ConsoleShell>
+      {updater.justUpdated && (
+        <button
+          type="button"
+          onClick={updater.dismissToast}
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-3 right-3 z-50 flex items-center gap-2 rounded-lg border border-[#59c282]/60 bg-[#112419]/95 px-3.5 py-2 text-xs font-semibold text-[#cdf8dc] shadow-xl backdrop-blur-sm cursor-pointer"
+        >
+          <span>✅ Aplicação atualizada com sucesso.</span>
+        </button>
+      )}
       <OfflineIndicator />
     </>
   );
