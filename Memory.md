@@ -14,11 +14,14 @@
 - **09/12/2026:** Polimento de gameplay e engine concluído: perdão de degrau no parkour (+5px), mira direcional da pedra de dentro do esconderijo, *Salto de Fé* direto no feno e partículas de ação (poeira, faíscas de toldo, palha, lascas e brilho de moedas).
 - **09/12/2026:** Polimento visual de Jericó e animações concluído: partículas ambientais de poeira/folhas douradas do sicômoro, pássaros no céu, estandartes ao vento, braseiros acesos ao amanhecer/entardecer, escudo romano (*scutum*) nos guardas, squash-and-stretch, cachecol animado e gesto de arremesso em Zaqueu.
 - **09/12/2026:** Auditoria matemática de QA aprovada nas 12 fases (0 falhas de plataformas, escaladas, esconderijos, guardas, arqueiros, checkpoints e sicômoro final).
+- **09/12/2026:** Trilha sonora retrô de Jericó em Web Audio (escala Hijaz para parkour + tema sereno para o sicômoro e encontro com Jesus) com botão independente de ligar/desligar música no console.
+- **09/12/2026:** Sistema de 36 medalhas de desempenho (Furtivo, Colecionador e Veloz) integrado ao seletor das 12 fases, tela de conclusão e tela de vitória.
+- **09/12/2026:** Pacote PWA completo instalado (`vite-plugin-pwa`, manifesto, ícones PNG 180/192/512/maskable + SVG registrados em `CREDITS.md`, cache offline Workbox, botão de instalação no console com guia iOS Safari e aviso de modo offline).
 
 ## Pendências
 - **09/12/2026:** Testar os scripts PowerShell em Windows (especialmente `scripts/medir-sprites.ps1`).
 - **09/12/2026:** Validar em controle físico real (Xbox, PlayStation e Nintendo) a vibração e o mapeamento de todos os botões.
-- **09/12/2026:** Testar trilha musical opcional de Jericó e modo speedrun/medalhas por fase, se aprovado pelo Filipe.
+- **09/12/2026:** Testar instalação PWA real em Android (Chrome) e iPhone (Safari) quando o Filipe aprovar o deploy.
 
 ## Preferências do Filipe
 - **09/12/2026:** Comunicação em português do Brasil, curta, objetiva e sem jargão desnecessário.

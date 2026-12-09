@@ -1064,3 +1064,56 @@ export function saveStageClear(
   }
   return next;
 }
+
+export interface StageMedals {
+  stealth: boolean;
+  collector: boolean;
+  speed: boolean;
+  parTime: number;
+}
+
+export function getStageParTime(stage: StageData): number {
+  return Math.round(stage.worldW / 28 + stage.guards.length * 4 + stage.archers.length * 3);
+}
+
+export function evaluateRunMedals(
+  stage: StageData,
+  elapsed: number,
+  coins: number,
+  alerts: number
+): StageMedals {
+  const parTime = getStageParTime(stage);
+  return {
+    stealth: alerts === 0,
+    collector: stage.coins.length > 0 && coins >= stage.coins.length,
+    speed: elapsed <= parTime,
+    parTime,
+  };
+}
+
+export function getStageMedals(
+  stage: StageData,
+  rec?: SavedProgress['stages'][number]
+): StageMedals {
+  const parTime = getStageParTime(stage);
+  if (!rec?.cleared) {
+    return { stealth: false, collector: false, speed: false, parTime };
+  }
+  return {
+    stealth: rec.fewestAlerts === 0,
+    collector: stage.coins.length > 0 && rec.bestCoins >= stage.coins.length,
+    speed: rec.bestTime != null && rec.bestTime <= parTime,
+    parTime,
+  };
+}
+
+export function countTotalMedals(progress: SavedProgress): { earned: number; total: number } {
+  let earned = 0;
+  for (const stage of STAGES) {
+    const m = getStageMedals(stage, progress.stages[stage.id]);
+    if (m.stealth) earned++;
+    if (m.collector) earned++;
+    if (m.speed) earned++;
+  }
+  return { earned, total: STAGES.length * 3 };
+}

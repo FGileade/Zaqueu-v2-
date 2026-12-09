@@ -28,9 +28,59 @@ declare global {
   }
 }
 
+export type MusicMood = 'title' | 'explore' | 'sanctuary';
+
+const MUSIC_STORAGE_KEY = 'zaqueu_music_enabled_v1';
+
+// D Hijaz (Phrygian Dominant) frequencies for warm ancient Jericho vibe
+const EXPLORE_MELODY: (number | null)[] = [
+  587.33, null, 622.25, 739.99, 622.25, null, 587.33, null,
+  739.99, 783.99, 880.0, null, 783.99, 739.99, 622.25, null,
+  587.33, null, 739.99, 880.0, 932.33, null, 880.0, 783.99,
+  739.99, null, 622.25, 587.33, 523.25, null, 587.33, null,
+];
+
+const EXPLORE_BASS: (number | null)[] = [
+  146.83, null, null, null, 220.0, null, 146.83, null,
+  146.83, null, null, null, 155.56, null, 220.0, null,
+  146.83, null, null, null, 233.08, null, 220.0, null,
+  196.0, null, 155.56, null, 130.81, null, 146.83, null,
+];
+
+// Serene D Major harp/lyre motif for the Sycamore tree & Jesus encounter
+const SANCTUARY_MELODY: (number | null)[] = [
+  587.33, null, 739.99, null, 880.0, null, 1174.66, null,
+  987.77, null, 880.0, null, 739.99, null, 659.25, null,
+  587.33, null, 659.25, null, 739.99, null, 880.0, null,
+  739.99, null, 659.25, null, 587.33, null, null, null,
+];
+
+const SANCTUARY_BASS: (number | null)[] = [
+  146.83, null, null, null, 220.0, null, null, null,
+  196.0, null, null, null, 146.83, null, null, null,
+  123.47, null, null, null, 164.81, null, null, null,
+  196.0, null, 220.0, null, 146.83, null, null, null,
+];
+
+function loadSavedMusicPref(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    const raw = window.localStorage.getItem(MUSIC_STORAGE_KEY);
+    if (raw === '0') return false;
+  } catch {
+    // Ignore storage read errors
+  }
+  return true;
+}
+
 class RetroAudioEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private musicEnabled = loadSavedMusicPref();
+  private musicMood: MusicMood = 'title';
+  private musicTimer: number | null = null;
+  private musicStep = 0;
+  private unlocked = false;
   private noiseBuffer: AudioBuffer | null = null;
 
   constructor() {
@@ -45,16 +95,119 @@ class RetroAudioEngine {
     return this.muted;
   }
 
+  public isMusicEnabled(): boolean {
+    return this.musicEnabled;
+  }
+
   public toggleMute(): boolean {
     this.muted = !this.muted;
+    if (this.muted) {
+      this.stopMusicLoop();
+    } else if (this.unlocked && this.musicEnabled) {
+      this.startMusicLoop();
+    }
     return this.muted;
   }
 
+  public toggleMusic(): boolean {
+    this.musicEnabled = !this.musicEnabled;
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(MUSIC_STORAGE_KEY, this.musicEnabled ? '1' : '0');
+      } catch {
+        // Ignore storage write errors
+      }
+    }
+    if (this.musicEnabled && !this.muted) {
+      this.unlock();
+      this.startMusicLoop();
+    } else {
+      this.stopMusicLoop();
+    }
+    return this.musicEnabled;
+  }
+
+  public setMusicMood(mood: MusicMood): void {
+    if (this.musicMood === mood) return;
+    this.musicMood = mood;
+    this.musicStep = 0;
+    if (this.musicTimer !== null) {
+      this.stopMusicLoop();
+      this.startMusicLoop();
+    }
+  }
+
   public unlock(): void {
+    this.unlocked = true;
     if (this.muted) return;
     const ctx = this.ensureContext();
     if (ctx && ctx.state === 'suspended') {
       ctx.resume().catch(() => {});
+    }
+    if (this.musicEnabled && this.musicTimer === null) {
+      this.startMusicLoop();
+    }
+  }
+
+  private startMusicLoop(): void {
+    if (typeof window === 'undefined' || this.muted || !this.musicEnabled || !this.unlocked) return;
+    if (this.musicTimer !== null) return;
+    const stepMs = this.musicMood === 'sanctuary' ? 255 : this.musicMood === 'title' ? 235 : 195;
+    this.musicTimer = window.setInterval(() => {
+      this.tickMusic();
+    }, stepMs);
+  }
+
+  private stopMusicLoop(): void {
+    if (this.musicTimer !== null && typeof window !== 'undefined') {
+      window.clearInterval(this.musicTimer);
+      this.musicTimer = null;
+    }
+  }
+
+  private tickMusic(): void {
+    if (this.muted || !this.musicEnabled) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running') return;
+
+    const now = ctx.currentTime + 0.015;
+    const step = this.musicStep % 32;
+    this.musicStep++;
+
+    const isSanctuary = this.musicMood === 'sanctuary';
+    const isTitle = this.musicMood === 'title';
+    const volScale = isTitle ? 0.55 : isSanctuary ? 0.72 : 0.75;
+
+    const melodyArr = isSanctuary ? SANCTUARY_MELODY : EXPLORE_MELODY;
+    const bassArr = isSanctuary ? SANCTUARY_BASS : EXPLORE_BASS;
+
+    const lead = melodyArr[step];
+    if (lead) {
+      const wave: OscillatorType = isSanctuary ? 'sine' : 'triangle';
+      const dur = isSanctuary ? 0.42 : 0.17;
+      this.playTone(ctx, now, wave, lead, lead, dur, 0.032 * volScale);
+      if (isSanctuary) {
+        // Gentle octave shimmer
+        this.playTone(ctx, now + 0.02, 'triangle', lead * 0.5, lead * 0.5, 0.34, 0.014 * volScale);
+      }
+    }
+
+    const bass = bassArr[step];
+    if (bass) {
+      this.playTone(ctx, now, 'triangle', bass, bass, 0.3, 0.028 * volScale);
+    }
+
+    // Soft ancient frame-drum / darbuka pulse in explore/title moods
+    if (!isSanctuary) {
+      const beat = step % 8;
+      if (beat === 0 || beat === 3) {
+        // Dum (low warm pulse)
+        this.playTone(ctx, now, 'sine', 112, 62, 0.075, 0.034 * volScale);
+      } else if (beat === 2 || beat === 6) {
+        // Tek (crisp soft tap)
+        this.playNoiseBurst(ctx, now, 0.025, 1350, 0.015 * volScale, 'bandpass');
+      }
     }
   }
 

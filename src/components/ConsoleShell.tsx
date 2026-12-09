@@ -3,11 +3,13 @@ import {
   Gamepad2,
   Grid,
   Menu,
+  Music,
   RotateCcw,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import type { GamepadTheme, InputState } from '../game/types';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export type FaceAction = 'jump' | 'throw' | 'hide' | 'crouch';
 
@@ -181,6 +183,8 @@ interface ConsoleShellProps {
   inputRef: React.MutableRefObject<InputState>;
   muted: boolean;
   onToggleMute: () => void;
+  musicEnabled: boolean;
+  onToggleMusic: () => void;
   gamepadName: string | null;
   stageLabel: string;
   isHidden: boolean;
@@ -205,6 +209,8 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
   inputRef,
   muted,
   onToggleMute,
+  musicEnabled,
+  onToggleMusic,
   gamepadName,
   stageLabel,
   isHidden,
@@ -373,9 +379,26 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
               </span>
             )}
 
+            <PWAInstallButton />
+
+            <button
+              type="button"
+              onClick={onToggleMusic}
+              title={musicEnabled ? 'Desligar música de Jericó' : 'Ligar música de Jericó'}
+              aria-label={musicEnabled ? 'Desligar música' : 'Ligar música'}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/10 bg-black/35 text-[#cfd6e3] hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+            >
+              <Music
+                className={`h-3.5 w-3.5 ${
+                  musicEnabled && !muted ? 'text-[#74dc9b]' : 'text-[#6c7585] opacity-55'
+                }`}
+              />
+            </button>
+
             <button
               type="button"
               onClick={onToggleMute}
+              title={muted ? 'Ativar áudio' : 'Silenciar áudio'}
               aria-label={muted ? 'Ativar áudio' : 'Silenciar áudio'}
               className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/10 bg-black/35 text-[#cfd6e3] hover:bg-white/10 transition-colors cursor-pointer shrink-0"
             >

@@ -12,13 +12,19 @@ import {
   Play,
   RotateCcw,
   Shield,
+  Timer,
+  Trophy,
 } from 'lucide-react';
 import { CONSOLE_THEMES, ConsoleShell } from './components/ConsoleShell';
+import { OfflineIndicator } from './components/PWAInstallButton';
 import { gameAudio } from './game/audio';
 import { GamepadController } from './game/gamepad';
 import {
   CH,
+  countTotalMedals,
   CW,
+  evaluateRunMedals,
+  getStageMedals,
   JESUS_ENCOUNTER_PAGES,
   loadProgress,
   STAGES,
@@ -95,6 +101,7 @@ export default function App() {
   const [progress, setProgress] = useState<SavedProgress>(() => loadProgress());
   const [gamepadTheme, setGamepadTheme] = useState<GamepadTheme>(() => loadSavedTheme());
   const [muted, setMuted] = useState(false);
+  const [musicEnabled, setMusicEnabled] = useState(() => gameAudio.isMusicEnabled());
   const [gamepadName, setGamepadName] = useState<string | null>(null);
 
   const syncHudNow = useCallback(() => {
@@ -266,6 +273,31 @@ export default function App() {
       gameAudio.play('ui');
     }
   }, []);
+
+  const handleToggleMusic = useCallback(() => {
+    const nextMusic = gameAudio.toggleMusic();
+    setMusicEnabled(nextMusic);
+    gameAudio.play('ui');
+  }, []);
+
+  // Sync Jericho soundtrack mood with current game mode & stage
+  useEffect(() => {
+    if (
+      hud.mode === 'STORY' ||
+      hud.mode === 'VICTORY' ||
+      (hud.mode === 'PLAYING' && hud.stageId === 12)
+    ) {
+      gameAudio.setMusicMood('sanctuary');
+    } else if (
+      hud.mode === 'PLAYING' ||
+      hud.mode === 'PAUSED' ||
+      hud.mode === 'STAGE_CLEAR'
+    ) {
+      gameAudio.setMusicMood('explore');
+    } else {
+      gameAudio.setMusicMood('title');
+    }
+  }, [hud.mode, hud.stageId]);
 
   // Keyboard bindings
   useEffect(() => {
@@ -514,18 +546,28 @@ export default function App() {
   const StealthIcon = stealthInfo.Icon;
   const activeStage = STAGES[Math.max(0, hud.stageId - 1)] ?? STAGES[0];
   const clearedCount = Object.values(progress.stages).filter((r) => r.cleared).length;
+  const medalTotals = countTotalMedals(progress);
+  const currentRunMedals = evaluateRunMedals(
+    activeStage,
+    hud.elapsed,
+    hud.coins,
+    hud.caughtCount
+  );
   const themeSpec = CONSOLE_THEMES[gamepadTheme];
   const jumpGlyph = themeSpec.faceButtons.find((b) => b.action === 'jump')?.label ?? 'A';
   const throwGlyph = themeSpec.faceButtons.find((b) => b.action === 'throw')?.label ?? 'Y';
   const hideGlyph = themeSpec.faceButtons.find((b) => b.action === 'hide')?.label ?? 'X';
 
   return (
+    <>
     <ConsoleShell
       theme={gamepadTheme}
       onThemeChange={handleThemeChange}
       inputRef={inputRef}
       muted={muted}
       onToggleMute={handleToggleMute}
+      musicEnabled={musicEnabled}
+      onToggleMusic={handleToggleMusic}
       gamepadName={gamepadName}
       stageLabel={`Fase ${hud.stageId}/12 · ${hud.stageTitle}`}
       isHidden={hud.isHidden}
@@ -671,7 +713,10 @@ export default function App() {
                   Jornada por Jericó · 12 Fases
                 </h2>
                 <p className="text-[10px] sm:text-xs text-[#a89580]">
-                  {clearedCount}/12 concluídas · Toque em qualquer fase para jogar
+                  {clearedCount}/12 concluídas ·{' '}
+                  <span className="text-[#f2ca6b]">
+                    {medalTotals.earned}/{medalTotals.total} medalhas
+                  </span>
                 </p>
               </div>
               <button
@@ -691,6 +736,7 @@ export default function App() {
             <div className="mt-2.5 grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
               {STAGES.map((st, idx) => {
                 const rec = progress.stages[st.id];
+                const medals = getStageMedals(st, rec);
                 const isCurrent = idx === hud.stageId - 1;
                 return (
                   <button
@@ -721,9 +767,31 @@ export default function App() {
                     <span className="mt-0.5 text-[11px] font-semibold text-[#f5ead7] line-clamp-1">
                       {st.title}
                     </span>
-                    <span className="text-[9px] text-[#9e8c78] line-clamp-1">
-                      {st.subtitle}
-                    </span>
+                    <div className="mt-1 flex w-full items-center justify-between gap-1">
+                      <span className="text-[9px] text-[#9e8c78] line-clamp-1">
+                        {st.subtitle}
+                      </span>
+                      <span className="inline-flex items-center gap-1 shrink-0">
+                        <span
+                          title="Medalha Furtivo: 0 alertas"
+                          className={medals.stealth ? 'text-[#74dc9b]' : 'text-[#433528]'}
+                        >
+                          <EyeOff className="h-3 w-3" />
+                        </span>
+                        <span
+                          title="Medalha Colecionador: todas as moedas"
+                          className={medals.collector ? 'text-[#f2ca6b]' : 'text-[#433528]'}
+                        >
+                          <Coins className="h-3 w-3" />
+                        </span>
+                        <span
+                          title={`Medalha Veloz: até ${formatClock(medals.parTime)}`}
+                          className={medals.speed ? 'text-[#6ec2f7]' : 'text-[#433528]'}
+                        >
+                          <Timer className="h-3 w-3" />
+                        </span>
+                      </span>
+                    </div>
                   </button>
                 );
               })}
@@ -790,6 +858,40 @@ export default function App() {
               </span>
               <span className="text-[#4f3d2d]">·</span>
               <span>Alertas {hud.caughtCount}</span>
+            </div>
+
+            {/* 3 Performance Medals Strip */}
+            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 text-[10px] font-semibold">
+              <span
+                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 ${
+                  currentRunMedals.stealth
+                    ? 'border-[#74dc9b]/60 bg-[#142c1d] text-[#8ef0b2]'
+                    : 'border-[#33271d] bg-[#19130e] text-[#6d5c4c]'
+                }`}
+              >
+                <EyeOff className="h-3 w-3" />
+                <span>Furtivo</span>
+              </span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 ${
+                  currentRunMedals.collector
+                    ? 'border-[#f2ca6b]/60 bg-[#2d2210] text-[#ffe18c]'
+                    : 'border-[#33271d] bg-[#19130e] text-[#6d5c4c]'
+                }`}
+              >
+                <Coins className="h-3 w-3" />
+                <span>Colecionador</span>
+              </span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 ${
+                  currentRunMedals.speed
+                    ? 'border-[#6ec2f7]/60 bg-[#122533] text-[#9ad8ff]'
+                    : 'border-[#33271d] bg-[#19130e] text-[#6d5c4c]'
+                }`}
+              >
+                <Timer className="h-3 w-3" />
+                <span>Veloz ≤ {formatClock(currentRunMedals.parTime)}</span>
+              </span>
             </div>
 
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
@@ -861,6 +963,12 @@ export default function App() {
             <p className="mt-2 max-w-md text-[11px] sm:text-xs leading-relaxed text-[#dfd1be]">
               Zaqueu atravessou Jericó, subiu no sicômoro e foi chamado pelo nome por Jesus.
             </p>
+            <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-md border border-[#e8b24f]/40 bg-[#22190f] px-3 py-1 text-[11px] font-semibold text-[#f5cf72]">
+              <Trophy className="h-3.5 w-3.5" />
+              <span>
+                {medalTotals.earned}/{medalTotals.total} medalhas conquistadas em Jericó
+              </span>
+            </div>
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
@@ -883,5 +991,7 @@ export default function App() {
         )}
       </div>
     </ConsoleShell>
+    <OfflineIndicator />
+    </>
   );
 }
