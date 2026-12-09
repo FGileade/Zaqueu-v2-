@@ -1268,7 +1268,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => menuNavRef.current('back')}
-                  className={`min-h-[36px] border px-3 py-1 text-xs font-semibold text-white bg-white/8 hover:bg-white/16 whitespace-nowrap shrink-0 cursor-pointer ${osTheme.cardRadius} ${osTheme.cardBorder}`}
+                  className={`min-h-[40px] border px-3 py-1 text-xs font-semibold text-white bg-white/8 hover:bg-white/16 whitespace-nowrap shrink-0 cursor-pointer ${osTheme.cardRadius} ${osTheme.cardBorder}`}
                 >
                   Voltar
                 </button>

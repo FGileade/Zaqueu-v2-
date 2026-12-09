@@ -49,10 +49,10 @@ export interface ConsoleOSVisualTheme {
 export const CONSOLE_OS_THEMES: Record<GamepadTheme, ConsoleOSVisualTheme> = {
   playstation: {
     id: 'playstation',
-    brandName: 'PlayStation 5',
-    osName: 'Sistema PS5',
-    startMenuTitle: 'Centro de Controle · PS5',
-    settingsTitle: 'Configurações · PS5',
+    brandName: 'Estilo 1',
+    osName: 'Portátil',
+    startMenuTitle: 'Menu START',
+    settingsTitle: 'Ajustes',
     pageBg: 'bg-[radial-gradient(ellipse_at_top,#182a52_0%,#080c16_58%,#03050a_100%)]',
     shellBg: 'bg-gradient-to-b from-[#111622] via-[#0b0f18] to-[#06090f]',
     shellRadius: 'rounded-[34px] sm:rounded-[48px]',
@@ -107,10 +107,10 @@ export const CONSOLE_OS_THEMES: Record<GamepadTheme, ConsoleOSVisualTheme> = {
 
   xbox: {
     id: 'xbox',
-    brandName: 'Xbox Series',
-    osName: 'Painel Xbox',
-    startMenuTitle: 'Guia Xbox · START',
-    settingsTitle: 'Configurações · Xbox',
+    brandName: 'Estilo 2',
+    osName: 'Portátil',
+    startMenuTitle: 'Menu START',
+    settingsTitle: 'Ajustes',
     pageBg: 'bg-[radial-gradient(ellipse_at_top,#122d1a_0%,#080c09_58%,#040605_100%)]',
     shellBg: 'bg-gradient-to-b from-[#232824] via-[#151916] to-[#0c0f0d]',
     shellRadius: 'rounded-[24px] sm:rounded-[34px]',
@@ -166,10 +166,10 @@ export const CONSOLE_OS_THEMES: Record<GamepadTheme, ConsoleOSVisualTheme> = {
 
   nintendo: {
     id: 'nintendo',
-    brandName: 'Nintendo Switch',
-    osName: 'Menu HOME · Switch',
-    startMenuTitle: 'Menu Rápido · Switch',
-    settingsTitle: 'Configurações · Switch',
+    brandName: 'Estilo 3',
+    osName: 'Portátil',
+    startMenuTitle: 'Menu START',
+    settingsTitle: 'Ajustes',
     pageBg: 'bg-[radial-gradient(ellipse_at_top,#212834_0%,#11151b_60%,#090b0f_100%)]',
     shellBg: 'bg-[#14171d]',
     shellRadius: 'rounded-[38px] sm:rounded-[58px]',

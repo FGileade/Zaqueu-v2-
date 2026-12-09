@@ -17,7 +17,7 @@ export const PWAInstallButton: React.FC = () => {
         onClick={() => void install()}
         title="Instalar jogo no celular ou computador"
         aria-label="Instalar aplicativo"
-        className="inline-flex h-7 items-center gap-1 rounded-md border border-[#e8b24f]/45 bg-[#e8b24f]/15 px-2 text-[11px] font-semibold text-[#f5cf72] hover:bg-[#e8b24f]/25 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+        className="inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1 rounded-lg border border-[#e8b24f]/45 bg-[#e8b24f]/15 px-2.5 text-[10px] sm:text-[11px] font-semibold text-[#f5cf72] hover:bg-[#e8b24f]/25 transition-colors cursor-pointer whitespace-nowrap shrink-0"
       >
         <Download className="h-3.5 w-3.5" />
         <span className="hidden sm:inline">Instalar</span>
@@ -33,7 +33,7 @@ export const PWAInstallButton: React.FC = () => {
           onClick={() => setShowIOSGuide(true)}
           title="Como instalar no iPhone ou iPad"
           aria-label="Instalar no iOS"
-          className="inline-flex h-7 items-center gap-1 rounded-md border border-[#e8b24f]/40 bg-[#e8b24f]/12 px-2 text-[11px] font-semibold text-[#f5cf72] hover:bg-[#e8b24f]/22 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          className="inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1 rounded-lg border border-[#e8b24f]/40 bg-[#e8b24f]/12 px-2.5 text-[10px] sm:text-[11px] font-semibold text-[#f5cf72] hover:bg-[#e8b24f]/22 transition-colors cursor-pointer whitespace-nowrap shrink-0"
         >
           <Download className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">Instalar</span>
@@ -95,7 +95,7 @@ export const OfflineIndicator: React.FC = () => {
   return (
     <div className="fixed bottom-3 left-3 z-50 flex items-center gap-2 rounded-md border border-[#e8b24f]/50 bg-[#1a130c]/95 px-3 py-1.5 text-xs font-medium text-[#f5d58c] shadow-lg backdrop-blur-sm">
       <WifiOff className="h-3.5 w-3.5 text-[#e8b24f]" />
-      <span>Offline · Em cache</span>
+      <span>Offline</span>
     </div>
   );
 };

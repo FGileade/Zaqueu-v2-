@@ -27,7 +27,7 @@ export const ControllerTraceIcon: React.FC<ControllerTraceIconProps> = ({
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         role="img"
-        aria-label="Traço do controle PlayStation 5 DualSense"
+        aria-label="Estilo 1"
         className={className}
       >
         <defs>
@@ -109,7 +109,7 @@ export const ControllerTraceIcon: React.FC<ControllerTraceIconProps> = ({
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         role="img"
-        aria-label="Traço do controle Xbox Series"
+        aria-label="Estilo 2"
         className={className}
       >
         <defs>
@@ -183,7 +183,7 @@ export const ControllerTraceIcon: React.FC<ControllerTraceIconProps> = ({
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       role="img"
-      aria-label="Traço do console Nintendo Switch com Joy-Con"
+      aria-label="Estilo 3"
       className={className}
     >
       <defs>

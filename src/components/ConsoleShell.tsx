@@ -69,7 +69,7 @@ interface ConsoleThemeSpec {
 export const CONSOLE_THEMES: Record<GamepadTheme, ConsoleThemeSpec> = {
   xbox: {
     id: 'xbox',
-    name: 'Xbox',
+    name: 'Estilo 2',
     lLabel: 'LB',
     rLabel: 'RB',
     dpadArrowColor: 'text-[#84eb95]',
@@ -113,7 +113,7 @@ export const CONSOLE_THEMES: Record<GamepadTheme, ConsoleThemeSpec> = {
   },
   playstation: {
     id: 'playstation',
-    name: 'PlayStation',
+    name: 'Estilo 1',
     lLabel: 'L1',
     rLabel: 'R1',
     dpadArrowColor: 'text-[#2b3b57]',
@@ -157,7 +157,7 @@ export const CONSOLE_THEMES: Record<GamepadTheme, ConsoleThemeSpec> = {
   },
   nintendo: {
     id: 'nintendo',
-    name: 'Nintendo',
+    name: 'Estilo 3',
     lLabel: 'L',
     rLabel: 'R',
     dpadArrowColor: 'text-[#e3eaf5]',
@@ -521,7 +521,7 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
       return (
         <div
           className={`relative flex ${outerSize} items-center justify-center rounded-full border-2 border-[#b2c2db] bg-[#cfd9ea] shadow-[inset_0_4px_12px_rgba(16,28,56,0.34),0_1.5px_0_rgba(255,255,255,0.95)]`}
-          aria-label="Direcional PlayStation"
+          aria-label="Direcional"
         >
           <div className="grid grid-cols-3 grid-rows-3 place-items-center gap-0.5">
             <div />
@@ -581,7 +581,7 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
       return (
         <div
           className={`relative flex ${outerSize} items-center justify-center rounded-full border-2 border-[#39453c] bg-[#080a09] shadow-[inset_0_6px_16px_rgba(0,0,0,0.96),0_1.5px_0_rgba(255,255,255,0.14)]`}
-          aria-label="Direcional híbrido Xbox"
+          aria-label="Direcional"
         >
           {/* Faceted Octagonal Dish */}
           <div
@@ -665,7 +665,7 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
     );
 
     return (
-      <div className="grid grid-cols-3 grid-rows-3 place-items-center gap-0.5" aria-label="Botões direcionais Switch">
+      <div className="grid grid-cols-3 grid-rows-3 place-items-center gap-0.5" aria-label="Direcional">
         <div />
         {renderSwDirBtn('padUp', 'up', 'Subir ou escalar', '▲', upDown)}
         <div />
@@ -897,8 +897,8 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
             <button
               type="button"
               {...bindSystem('start', onStartPress)}
-              title="Menu START / Guia Xbox (Esc)"
-              aria-label="Abrir Guia Xbox"
+              title="Menu START (Esc)"
+              aria-label="Abrir menu START"
               className={`flex h-10 w-10 items-center justify-center rounded-full border border-white/22 bg-gradient-to-b from-[#2f3631] to-[#141916] text-[#d6f0dc] cursor-pointer ${springCls} ${
                 startDown
                   ? 'translate-y-[3px] scale-[0.94] shadow-[0_0px_0_#040605,inset_0_3px_7px_rgba(0,0,0,0.95)]'
