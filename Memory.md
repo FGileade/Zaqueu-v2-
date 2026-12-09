@@ -17,6 +17,7 @@
 - **09/12/2026:** Trilha sonora retrô de Jericó em Web Audio (escala Hijaz para parkour + tema sereno para o sicômoro e encontro com Jesus) com botão independente de ligar/desligar música no console.
 - **09/12/2026:** Sistema de 36 medalhas de desempenho (Furtivo, Colecionador e Veloz) integrado ao seletor das 12 fases, tela de conclusão e tela de vitória.
 - **09/12/2026:** Pacote PWA completo instalado (`vite-plugin-pwa`, manifesto, ícones PNG 180/192/512/maskable + SVG registrados em `CREDITS.md`, cache offline Workbox, botão de instalação no console com guia iOS Safari e aviso de modo offline).
+- **09/12/2026:** Sistema de console estilo PS5 implementado com equipe de agentes (`Mr-GitHub`, `Mr-Arte`, `Mr-Gameplay`, `Mr-Engine`, `Mr-QA`): Home Hub com cartões de atividade, Centro de Controle na pausa com atalhos rápidos, Menu de Configurações em 2 painéis (Áudio com volumes independentes, Controles com estilo/vibração/teste, Tela com filtros Nítido/CRT/Quente e acessibilidade, Jogo com dificuldade dos guardas e reset seguro) e navegação completa por D-Pad, teclado, toque e Gamepad API. Referências open-source estudadas no GitHub (`Playstation-Revamp`, `ps5-homebrew-ui`, `game-console-ui-theme`, `norigin-spatial-navigation`), sem adicionar dependências externas.
 
 ## Pendências
 - **09/12/2026:** Testar os scripts PowerShell em Windows (especialmente `scripts/medir-sprites.ps1`).

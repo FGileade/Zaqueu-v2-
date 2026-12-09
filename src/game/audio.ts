@@ -18,7 +18,9 @@ export type SfxType =
   | 'stageClear'
   | 'page'
   | 'victory'
-  | 'ui';
+  | 'ui'
+  | 'navMove'
+  | 'navBack';
 
 declare global {
   interface Window {
@@ -76,7 +78,10 @@ function loadSavedMusicPref(): boolean {
 class RetroAudioEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private sfxVolume = 0.85;
   private musicEnabled = loadSavedMusicPref();
+  private musicVolume = 0.7;
+  private menuSounds = true;
   private musicMood: MusicMood = 'title';
   private musicTimer: number | null = null;
   private musicStep = 0;
@@ -127,6 +132,26 @@ class RetroAudioEngine {
     return this.musicEnabled;
   }
 
+  public applySettings(opts: {
+    sfxEnabled: boolean;
+    sfxVolume: number;
+    musicEnabled: boolean;
+    musicVolume: number;
+    menuSounds: boolean;
+  }): void {
+    this.muted = !opts.sfxEnabled;
+    this.sfxVolume = Math.max(0, Math.min(1, opts.sfxVolume / 100));
+    this.musicEnabled = opts.musicEnabled;
+    this.musicVolume = Math.max(0, Math.min(1, opts.musicVolume / 100));
+    this.menuSounds = opts.menuSounds;
+
+    if (!this.musicEnabled || this.musicVolume <= 0.001) {
+      this.stopMusicLoop();
+    } else if (this.unlocked) {
+      this.startMusicLoop();
+    }
+  }
+
   public setMusicMood(mood: MusicMood): void {
     if (this.musicMood === mood) return;
     this.musicMood = mood;
@@ -150,7 +175,7 @@ class RetroAudioEngine {
   }
 
   private startMusicLoop(): void {
-    if (typeof window === 'undefined' || this.muted || !this.musicEnabled || !this.unlocked) return;
+    if (typeof window === 'undefined' || !this.musicEnabled || this.musicVolume <= 0.001 || !this.unlocked) return;
     if (this.musicTimer !== null) return;
     const stepMs = this.musicMood === 'sanctuary' ? 255 : this.musicMood === 'title' ? 235 : 195;
     this.musicTimer = window.setInterval(() => {
@@ -166,7 +191,7 @@ class RetroAudioEngine {
   }
 
   private tickMusic(): void {
-    if (this.muted || !this.musicEnabled) return;
+    if (!this.musicEnabled || this.musicVolume <= 0.001) return;
     if (typeof document !== 'undefined' && document.hidden) return;
     const ctx = this.ensureContext();
     if (!ctx || ctx.state !== 'running') return;
@@ -177,7 +202,7 @@ class RetroAudioEngine {
 
     const isSanctuary = this.musicMood === 'sanctuary';
     const isTitle = this.musicMood === 'title';
-    const volScale = isTitle ? 0.55 : isSanctuary ? 0.72 : 0.75;
+    const volScale = (isTitle ? 0.55 : isSanctuary ? 0.72 : 0.75) * this.musicVolume;
 
     const melodyArr = isSanctuary ? SANCTUARY_MELODY : EXPLORE_MELODY;
     const bassArr = isSanctuary ? SANCTUARY_BASS : EXPLORE_BASS;
@@ -186,16 +211,16 @@ class RetroAudioEngine {
     if (lead) {
       const wave: OscillatorType = isSanctuary ? 'sine' : 'triangle';
       const dur = isSanctuary ? 0.42 : 0.17;
-      this.playTone(ctx, now, wave, lead, lead, dur, 0.032 * volScale);
+      this.playTone(ctx, now, wave, lead, lead, dur, 0.036 * volScale, true);
       if (isSanctuary) {
         // Gentle octave shimmer
-        this.playTone(ctx, now + 0.02, 'triangle', lead * 0.5, lead * 0.5, 0.34, 0.014 * volScale);
+        this.playTone(ctx, now + 0.02, 'triangle', lead * 0.5, lead * 0.5, 0.34, 0.016 * volScale, true);
       }
     }
 
     const bass = bassArr[step];
     if (bass) {
-      this.playTone(ctx, now, 'triangle', bass, bass, 0.3, 0.028 * volScale);
+      this.playTone(ctx, now, 'triangle', bass, bass, 0.3, 0.032 * volScale, true);
     }
 
     // Soft ancient frame-drum / darbuka pulse in explore/title moods
@@ -203,10 +228,10 @@ class RetroAudioEngine {
       const beat = step % 8;
       if (beat === 0 || beat === 3) {
         // Dum (low warm pulse)
-        this.playTone(ctx, now, 'sine', 112, 62, 0.075, 0.034 * volScale);
+        this.playTone(ctx, now, 'sine', 112, 62, 0.075, 0.038 * volScale, true);
       } else if (beat === 2 || beat === 6) {
         // Tek (crisp soft tap)
-        this.playNoiseBurst(ctx, now, 0.025, 1350, 0.015 * volScale, 'bandpass');
+        this.playNoiseBurst(ctx, now, 0.025, 1350, 0.018 * volScale, 'bandpass', true);
       }
     }
   }
@@ -239,7 +264,9 @@ class RetroAudioEngine {
   }
 
   public play(type: SfxType): void {
-    if (this.muted) return;
+    const isNavSound = type === 'ui' || type === 'navMove' || type === 'navBack';
+    if (isNavSound && !this.menuSounds) return;
+    if (this.muted || this.sfxVolume <= 0.001) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
 
@@ -347,7 +374,15 @@ class RetroAudioEngine {
         break;
       }
       case 'ui': {
-        this.playTone(ctx, now, 'triangle', 440, 520, 0.045, 0.04);
+        this.playTone(ctx, now, 'sine', 520, 680, 0.055, 0.048);
+        break;
+      }
+      case 'navMove': {
+        this.playTone(ctx, now, 'sine', 640, 740, 0.036, 0.03);
+        break;
+      }
+      case 'navBack': {
+        this.playTone(ctx, now, 'sine', 440, 310, 0.06, 0.042);
         break;
       }
     }
@@ -360,7 +395,8 @@ class RetroAudioEngine {
     freqStart: number,
     freqEnd: number,
     duration: number,
-    peakGain: number
+    peakGain: number,
+    isMusic = false
   ): void {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -369,8 +405,9 @@ class RetroAudioEngine {
     if (freqEnd !== freqStart) {
       osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), startTime + duration);
     }
+    const scaledPeak = Math.max(0.0002, isMusic ? peakGain : peakGain * this.sfxVolume);
     gain.gain.setValueAtTime(0.0001, startTime);
-    gain.gain.linearRampToValueAtTime(peakGain, startTime + Math.min(0.015, duration * 0.25));
+    gain.gain.linearRampToValueAtTime(scaledPeak, startTime + Math.min(0.015, duration * 0.25));
     gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
 
     osc.connect(gain);
@@ -385,7 +422,8 @@ class RetroAudioEngine {
     duration: number,
     centerFreq: number,
     peakGain: number,
-    filterType: BiquadFilterType
+    filterType: BiquadFilterType,
+    isMusic = false
   ): void {
     const src = ctx.createBufferSource();
     src.buffer = this.getNoiseBuffer(ctx);
@@ -394,9 +432,10 @@ class RetroAudioEngine {
     filter.frequency.setValueAtTime(centerFreq, startTime);
     filter.Q.setValueAtTime(1.2, startTime);
 
+    const scaledPeak = Math.max(0.0002, isMusic ? peakGain : peakGain * this.sfxVolume);
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.0001, startTime);
-    gain.gain.linearRampToValueAtTime(peakGain, startTime + 0.012);
+    gain.gain.linearRampToValueAtTime(scaledPeak, startTime + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
 
     src.connect(filter);

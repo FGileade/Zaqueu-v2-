@@ -9,12 +9,19 @@ import {
   EyeOff,
   Grid,
   Mountain,
-  Play,
   RotateCcw,
   Shield,
   Timer,
   Trophy,
 } from 'lucide-react';
+import {
+  PS5ControlCenter,
+  PS5HomeHub,
+  PS5SettingsMenu,
+  SETTINGS_CATEGORIES,
+  SETTINGS_ROW_COUNTS,
+  type SettingsCategoryId,
+} from './components/ConsoleOverlays';
 import { CONSOLE_THEMES, ConsoleShell } from './components/ConsoleShell';
 import { OfflineIndicator } from './components/PWAInstallButton';
 import { gameAudio } from './game/audio';
@@ -31,6 +38,7 @@ import {
 } from './game/levels';
 import {
   advanceStory,
+  applyRuntimeSettings,
   buildHudSnapshot,
   createInitialRuntime,
   createInputState,
@@ -38,9 +46,19 @@ import {
   stepGame,
 } from './game/platformEngine';
 import { PlatformRenderer } from './game/platformRenderer';
+import {
+  getDefaultSettings,
+  loadPlayerSettings,
+  resetSavedProgress,
+  savePlayerSettings,
+  type DifficultyMode,
+  type PlayerSettings,
+  type ScreenFilterMode,
+} from './game/settings';
 import { ensureSpritesLoaded } from './game/sprites';
 import { ensureTilesetsLoaded } from './game/tilesets';
 import type {
+  GameMode,
   GamepadTheme,
   GameRuntime,
   HudSnapshot,
@@ -51,7 +69,7 @@ import type {
 const THEME_STORAGE_KEY = 'zaqueu_gamepad_theme_v1';
 
 function loadSavedTheme(): GamepadTheme {
-  if (typeof window === 'undefined') return 'xbox';
+  if (typeof window === 'undefined') return 'playstation';
   try {
     const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
     if (raw === 'nintendo' || raw === 'playstation' || raw === 'xbox') {
@@ -60,7 +78,7 @@ function loadSavedTheme(): GamepadTheme {
   } catch {
     // Ignore storage read errors
   }
-  return 'xbox';
+  return 'playstation';
 }
 
 function formatClock(seconds: number): string {
@@ -81,6 +99,8 @@ const STEALTH_META: Record<
   ALERT: { label: 'Alerta', color: 'text-[#ff7066]', Icon: AlertTriangle },
 };
 
+type MenuAction = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back';
+
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<PlatformRenderer | null>(null);
@@ -90,19 +110,36 @@ export default function App() {
   const touchJumpHeldRef = useRef(false);
   const gamepadRef = useRef<GamepadController | null>(null);
 
+  const [settings, setSettings] = useState<PlayerSettings>(() => loadPlayerSettings());
+  const settingsRef = useRef<PlayerSettings>(settings);
+  settingsRef.current = settings;
+
   if (!runtimeRef.current) {
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    runtimeRef.current = createInitialRuntime(Boolean(prefersReduced));
+    const initial = createInitialRuntime(settings.reduceMotion);
+    applyRuntimeSettings(initial, {
+      reduceMotion: settings.reduceMotion,
+      showTips: settings.showTips,
+      difficulty: settings.difficulty,
+    });
+    runtimeRef.current = initial;
   }
 
   const [hud, setHud] = useState<HudSnapshot>(() => buildHudSnapshot(runtimeRef.current!));
   const [progress, setProgress] = useState<SavedProgress>(() => loadProgress());
   const [gamepadTheme, setGamepadTheme] = useState<GamepadTheme>(() => loadSavedTheme());
-  const [muted, setMuted] = useState(false);
-  const [musicEnabled, setMusicEnabled] = useState(() => gameAudio.isMusicEnabled());
   const [gamepadName, setGamepadName] = useState<string | null>(null);
+
+  // PS5 Console Navigation Focus States
+  const [homeFocus, setHomeFocus] = useState(0);
+  const [pauseFocus, setPauseFocus] = useState(0);
+  const [stageFocus, setStageFocus] = useState(0);
+  const [settingsCategory, setSettingsCategory] = useState<SettingsCategoryId>('audio');
+  const [settingsRow, setSettingsRow] = useState(0);
+  const [settingsPane, setSettingsPane] = useState<'rail' | 'panel'>('panel');
+  const [confirmResetArmed, setConfirmResetArmed] = useState(false);
+  const [rumbleTested, setRumbleTested] = useState(false);
+  const settingsReturnModeRef = useRef<GameMode>('TITLE');
+  const stageReturnModeRef = useRef<GameMode>('TITLE');
 
   const syncHudNow = useCallback(() => {
     if (!runtimeRef.current) return;
@@ -111,6 +148,30 @@ export default function App() {
 
   const refreshProgress = useCallback(() => {
     setProgress(loadProgress());
+  }, []);
+
+  // Keep Audio engine & Simulation runtime synced with PlayerSettings
+  useEffect(() => {
+    savePlayerSettings(settings);
+    gameAudio.applySettings({
+      sfxEnabled: settings.sfxEnabled,
+      sfxVolume: settings.sfxVolume,
+      musicEnabled: settings.musicEnabled,
+      musicVolume: settings.musicVolume,
+      menuSounds: settings.menuSounds,
+    });
+    if (runtimeRef.current) {
+      applyRuntimeSettings(runtimeRef.current, {
+        reduceMotion: settings.reduceMotion,
+        showTips: settings.showTips,
+        difficulty: settings.difficulty,
+      });
+    }
+  }, [settings]);
+
+  const updateSettings = useCallback((patch: Partial<PlayerSettings>) => {
+    gameAudio.unlock();
+    setSettings((prev) => ({ ...prev, ...patch }));
   }, []);
 
   const handleThemeChange = useCallback((next: GamepadTheme) => {
@@ -126,6 +187,16 @@ export default function App() {
     }
   }, []);
 
+  // Compute recommended next stage index from saved progress
+  const nextStageIndex = React.useMemo(() => {
+    for (let i = 0; i < STAGES.length; i++) {
+      if (!progress.stages[STAGES[i].id]?.cleared) {
+        return i;
+      }
+    }
+    return STAGES.length - 1;
+  }, [progress]);
+
   const startStage = useCallback(
     (index: number) => {
       const state = runtimeRef.current;
@@ -133,49 +204,103 @@ export default function App() {
       gameAudio.unlock();
       gameAudio.play('ui');
       loadStage(state, index, true);
+      applyRuntimeSettings(state, {
+        reduceMotion: settingsRef.current.reduceMotion,
+        showTips: settingsRef.current.showTips,
+        difficulty: settingsRef.current.difficulty,
+      });
       syncHudNow();
     },
     [syncHudNow]
   );
 
+  const openHomeHub = useCallback(() => {
+    const state = runtimeRef.current;
+    if (!state) return;
+    gameAudio.unlock();
+    gameAudio.play('navBack');
+    state.mode = 'TITLE';
+    setHomeFocus(0);
+    refreshProgress();
+    syncHudNow();
+  }, [refreshProgress, syncHudNow]);
+
   const openStageSelect = useCallback(() => {
     const state = runtimeRef.current;
     if (!state) return;
     gameAudio.unlock();
-    gameAudio.play('ui');
     if (state.mode === 'STAGE_SELECT') {
-      state.mode = 'PLAYING';
+      gameAudio.play('navBack');
+      state.mode = stageReturnModeRef.current;
     } else {
+      gameAudio.play('ui');
+      stageReturnModeRef.current =
+        state.mode === 'TITLE' || state.mode === 'PAUSED' ? state.mode : 'PLAYING';
+      setStageFocus(state.mode === 'TITLE' ? nextStageIndex : state.stageIndex);
       state.mode = 'STAGE_SELECT';
     }
     refreshProgress();
     syncHudNow();
-  }, [refreshProgress, syncHudNow]);
+  }, [nextStageIndex, refreshProgress, syncHudNow]);
+
+  const openSettings = useCallback(() => {
+    const state = runtimeRef.current;
+    if (!state) return;
+    gameAudio.unlock();
+    setConfirmResetArmed(false);
+    setRumbleTested(false);
+    if (state.mode === 'SETTINGS') {
+      gameAudio.play('navBack');
+      state.mode = settingsReturnModeRef.current;
+    } else {
+      gameAudio.play('ui');
+      settingsReturnModeRef.current =
+        state.mode === 'PLAYING' ? 'PAUSED' : state.mode === 'STAGE_SELECT' ? 'TITLE' : state.mode;
+      setSettingsPane('panel');
+      setSettingsRow(0);
+      state.mode = 'SETTINGS';
+    }
+    syncHudNow();
+  }, [syncHudNow]);
+
+  const closeSettings = useCallback(() => {
+    const state = runtimeRef.current;
+    if (!state || state.mode !== 'SETTINGS') return;
+    gameAudio.play('navBack');
+    setConfirmResetArmed(false);
+    state.mode = settingsReturnModeRef.current;
+    syncHudNow();
+  }, [syncHudNow]);
 
   const togglePause = useCallback(() => {
     const state = runtimeRef.current;
     if (!state) return;
     gameAudio.unlock();
     if (state.mode === 'TITLE') {
-      startStage(0);
+      startStage(nextStageIndex);
+      return;
+    }
+    if (state.mode === 'SETTINGS') {
+      closeSettings();
       return;
     }
     if (state.mode === 'STAGE_SELECT') {
-      state.mode = 'PLAYING';
-      gameAudio.play('ui');
+      gameAudio.play('navBack');
+      state.mode = stageReturnModeRef.current;
       syncHudNow();
       return;
     }
     if (state.mode === 'PLAYING') {
       state.mode = 'PAUSED';
+      setPauseFocus(0);
       gameAudio.play('ui');
       syncHudNow();
     } else if (state.mode === 'PAUSED') {
       state.mode = 'PLAYING';
-      gameAudio.play('ui');
+      gameAudio.play('navBack');
       syncHudNow();
     }
-  }, [startStage, syncHudNow]);
+  }, [closeSettings, nextStageIndex, startStage, syncHudNow]);
 
   const restartCurrentStage = useCallback(() => {
     const state = runtimeRef.current;
@@ -183,6 +308,11 @@ export default function App() {
     gameAudio.unlock();
     gameAudio.play('ui');
     loadStage(state, state.stageIndex, true);
+    applyRuntimeSettings(state, {
+      reduceMotion: settingsRef.current.reduceMotion,
+      showTips: settingsRef.current.showTips,
+      difficulty: settingsRef.current.difficulty,
+    });
     syncHudNow();
   }, [syncHudNow]);
 
@@ -195,40 +325,289 @@ export default function App() {
     syncHudNow();
   }, [refreshProgress, syncHudNow]);
 
+  const handleTestRumble = useCallback(() => {
+    gameAudio.unlock();
+    gameAudio.play('ui');
+    gamepadRef.current?.rumble(180, 0.55, 0.75);
+    setRumbleTested(true);
+    window.setTimeout(() => setRumbleTested(false), 1800);
+  }, []);
+
+  const handleRestoreDefaults = useCallback(() => {
+    gameAudio.unlock();
+    gameAudio.play('ui');
+    setConfirmResetArmed(false);
+    setSettings(getDefaultSettings());
+  }, []);
+
+  const handleRequestClearProgress = useCallback(() => {
+    gameAudio.unlock();
+    if (!confirmResetArmed) {
+      gameAudio.play('navMove');
+      setConfirmResetArmed(true);
+      return;
+    }
+    gameAudio.play('navBack');
+    resetSavedProgress();
+    setConfirmResetArmed(false);
+    refreshProgress();
+  }, [confirmResetArmed, refreshProgress]);
+
+  const handleToggleMute = useCallback(() => {
+    gameAudio.unlock();
+    setSettings((prev) => {
+      const nextEnabled = !prev.sfxEnabled;
+      return { ...prev, sfxEnabled: nextEnabled };
+    });
+  }, []);
+
+  const handleToggleMusic = useCallback(() => {
+    gameAudio.unlock();
+    setSettings((prev) => ({ ...prev, musicEnabled: !prev.musicEnabled }));
+    gameAudio.play('ui');
+  }, []);
+
+  const handleCycleFilter = useCallback(() => {
+    const order: ScreenFilterMode[] = ['crisp', 'crt', 'warm'];
+    gameAudio.unlock();
+    gameAudio.play('navMove');
+    setSettings((prev) => {
+      const next = order[(order.indexOf(prev.screenFilter) + 1) % order.length];
+      return { ...prev, screenFilter: next };
+    });
+  }, []);
+
+  // Unified PS5 Menu Navigation Controller (Keyboard + Gamepad + Handheld D-Pad)
+  const menuNavRef = useRef<(action: MenuAction) => void>(() => {});
+  menuNavRef.current = (action: MenuAction) => {
+    const state = runtimeRef.current;
+    if (!state || state.mode === 'PLAYING') return;
+    gameAudio.unlock();
+
+    if (state.mode === 'TITLE') {
+      if (action === 'left' || action === 'up') {
+        gameAudio.play('navMove');
+        setHomeFocus((prev) => (prev + 2) % 3);
+      } else if (action === 'right' || action === 'down') {
+        gameAudio.play('navMove');
+        setHomeFocus((prev) => (prev + 1) % 3);
+      } else if (action === 'confirm') {
+        if (homeFocus === 0) startStage(nextStageIndex);
+        else if (homeFocus === 1) openStageSelect();
+        else openSettings();
+      }
+      return;
+    }
+
+    if (state.mode === 'PAUSED') {
+      if (action === 'left') {
+        gameAudio.play('navMove');
+        setPauseFocus((prev) => (prev + 4) % 5);
+      } else if (action === 'right') {
+        gameAudio.play('navMove');
+        setPauseFocus((prev) => (prev + 1) % 5);
+      } else if (action === 'back') {
+        togglePause();
+      } else if (action === 'confirm') {
+        if (pauseFocus === 0) togglePause();
+        else if (pauseFocus === 1) restartCurrentStage();
+        else if (pauseFocus === 2) openStageSelect();
+        else if (pauseFocus === 3) openSettings();
+        else openHomeHub();
+      }
+      return;
+    }
+
+    if (state.mode === 'STAGE_SELECT') {
+      if (action === 'left') {
+        gameAudio.play('navMove');
+        setStageFocus((prev) => (prev + STAGES.length - 1) % STAGES.length);
+      } else if (action === 'right') {
+        gameAudio.play('navMove');
+        setStageFocus((prev) => (prev + 1) % STAGES.length);
+      } else if (action === 'up') {
+        gameAudio.play('navMove');
+        setStageFocus((prev) => (prev + STAGES.length - 3) % STAGES.length);
+      } else if (action === 'down') {
+        gameAudio.play('navMove');
+        setStageFocus((prev) => (prev + 3) % STAGES.length);
+      } else if (action === 'confirm') {
+        startStage(stageFocus);
+      } else if (action === 'back') {
+        gameAudio.play('navBack');
+        state.mode = stageReturnModeRef.current;
+        syncHudNow();
+      }
+      return;
+    }
+
+    if (state.mode === 'SETTINGS') {
+      const catIndex = SETTINGS_CATEGORIES.findIndex((c) => c.id === settingsCategory);
+      const maxRows = SETTINGS_ROW_COUNTS[settingsCategory];
+
+      if (action === 'back') {
+        if (confirmResetArmed) {
+          setConfirmResetArmed(false);
+          gameAudio.play('navBack');
+        } else {
+          closeSettings();
+        }
+        return;
+      }
+
+      if (settingsPane === 'rail') {
+        if (action === 'up') {
+          const next = SETTINGS_CATEGORIES[(catIndex + SETTINGS_CATEGORIES.length - 1) % SETTINGS_CATEGORIES.length];
+          setSettingsCategory(next.id);
+          setSettingsRow(0);
+          setConfirmResetArmed(false);
+          gameAudio.play('navMove');
+        } else if (action === 'down') {
+          const next = SETTINGS_CATEGORIES[(catIndex + 1) % SETTINGS_CATEGORIES.length];
+          setSettingsCategory(next.id);
+          setSettingsRow(0);
+          setConfirmResetArmed(false);
+          gameAudio.play('navMove');
+        } else if (action === 'right' || action === 'confirm') {
+          setSettingsPane('panel');
+          gameAudio.play('navMove');
+        }
+        return;
+      }
+
+      // settingsPane === 'panel'
+      if (action === 'up') {
+        setSettingsRow((prev) => (prev + maxRows - 1) % maxRows);
+        setConfirmResetArmed(false);
+        gameAudio.play('navMove');
+        return;
+      }
+      if (action === 'down') {
+        setSettingsRow((prev) => (prev + 1) % maxRows);
+        setConfirmResetArmed(false);
+        gameAudio.play('navMove');
+        return;
+      }
+
+      const delta = action === 'left' ? -1 : action === 'right' ? 1 : 0;
+
+      // Left on a non-slider/selector row moves focus to category rail cleanly
+      if (settingsCategory === 'audio') {
+        if (settingsRow === 0 && action === 'confirm') {
+          updateSettings({ sfxEnabled: !settings.sfxEnabled });
+          gameAudio.play('ui');
+        } else if (settingsRow === 1 && delta !== 0) {
+          const next = Math.max(0, Math.min(100, settings.sfxVolume + delta * 10));
+          updateSettings({ sfxVolume: next, sfxEnabled: next > 0 });
+          gameAudio.play('navMove');
+        } else if (settingsRow === 2 && action === 'confirm') {
+          updateSettings({ musicEnabled: !settings.musicEnabled });
+          gameAudio.play('ui');
+        } else if (settingsRow === 3 && delta !== 0) {
+          const next = Math.max(0, Math.min(100, settings.musicVolume + delta * 10));
+          updateSettings({ musicVolume: next, musicEnabled: next > 0 });
+          gameAudio.play('navMove');
+        } else if (settingsRow === 4 && action === 'confirm') {
+          updateSettings({ menuSounds: !settings.menuSounds });
+        } else if (action === 'left') {
+          setSettingsPane('rail');
+          gameAudio.play('navMove');
+        }
+        return;
+      }
+
+      if (settingsCategory === 'controls') {
+        const themes: GamepadTheme[] = ['playstation', 'xbox', 'nintendo'];
+        if (settingsRow === 0 && (delta !== 0 || action === 'confirm')) {
+          const step = delta === 0 ? 1 : delta;
+          const next = themes[(themes.indexOf(gamepadTheme) + themes.length + step) % themes.length];
+          handleThemeChange(next);
+        } else if (settingsRow === 1 && action === 'confirm') {
+          updateSettings({ rumbleEnabled: !settings.rumbleEnabled });
+          gameAudio.play('ui');
+        } else if (settingsRow === 2 && action === 'confirm') {
+          handleTestRumble();
+        } else if (action === 'left') {
+          setSettingsPane('rail');
+          gameAudio.play('navMove');
+        }
+        return;
+      }
+
+      if (settingsCategory === 'display') {
+        const filters: ScreenFilterMode[] = ['crisp', 'crt', 'warm'];
+        if (settingsRow === 0 && (delta !== 0 || action === 'confirm')) {
+          const step = delta === 0 ? 1 : delta;
+          const next = filters[(filters.indexOf(settings.screenFilter) + filters.length + step) % filters.length];
+          updateSettings({ screenFilter: next });
+          gameAudio.play('navMove');
+        } else if (settingsRow === 1 && action === 'confirm') {
+          updateSettings({ showTips: !settings.showTips });
+          gameAudio.play('ui');
+        } else if (settingsRow === 2 && action === 'confirm') {
+          updateSettings({ showHudBar: !settings.showHudBar });
+          gameAudio.play('ui');
+        } else if (settingsRow === 3 && action === 'confirm') {
+          updateSettings({ reduceMotion: !settings.reduceMotion });
+          gameAudio.play('ui');
+        } else if (action === 'left') {
+          setSettingsPane('rail');
+          gameAudio.play('navMove');
+        }
+        return;
+      }
+
+      if (settingsCategory === 'gameplay') {
+        const diffs: DifficultyMode[] = ['story', 'normal', 'master'];
+        if (settingsRow === 0 && (delta !== 0 || action === 'confirm')) {
+          const step = delta === 0 ? 1 : delta;
+          const next = diffs[(diffs.indexOf(settings.difficulty) + diffs.length + step) % diffs.length];
+          updateSettings({ difficulty: next });
+          gameAudio.play('navMove');
+        } else if (settingsRow === 1 && action === 'confirm') {
+          handleRestoreDefaults();
+        } else if (settingsRow === 2 && action === 'confirm') {
+          handleRequestClearProgress();
+        } else if (action === 'left') {
+          setSettingsPane('rail');
+          gameAudio.play('navMove');
+        }
+      }
+      return;
+    }
+
+    if (state.mode === 'STAGE_CLEAR') {
+      if (action === 'confirm') {
+        if (state.stageIndex + 1 < STAGES.length) startStage(state.stageIndex + 1);
+        else openStageSelect();
+      } else if (action === 'back') {
+        openStageSelect();
+      }
+      return;
+    }
+
+    if (state.mode === 'STORY') {
+      if (action === 'confirm') handleAdvanceStory();
+      return;
+    }
+
+    if (state.mode === 'VICTORY') {
+      if (action === 'confirm' || action === 'back') openStageSelect();
+    }
+  };
+
   const handlePrimaryJumpDown = useCallback(() => {
     const state = runtimeRef.current;
     if (!state) return;
     gameAudio.unlock();
 
-    if (state.mode === 'TITLE') {
-      startStage(0);
+    if (state.mode !== 'PLAYING') {
+      menuNavRef.current('confirm');
       return;
     }
-    if (state.mode === 'STAGE_CLEAR') {
-      if (state.stageIndex + 1 < STAGES.length) {
-        startStage(state.stageIndex + 1);
-      } else {
-        openStageSelect();
-      }
-      return;
-    }
-    if (state.mode === 'STORY') {
-      handleAdvanceStory();
-      return;
-    }
-    if (state.mode === 'VICTORY') {
-      openStageSelect();
-      return;
-    }
-    if (state.mode === 'PAUSED') {
-      togglePause();
-      return;
-    }
-    if (state.mode === 'PLAYING') {
-      inputRef.current.jumpQueued = true;
-      touchJumpHeldRef.current = true;
-    }
-  }, [handleAdvanceStory, openStageSelect, startStage, togglePause]);
+    inputRef.current.jumpQueued = true;
+    touchJumpHeldRef.current = true;
+  }, []);
 
   const handlePrimaryJumpUp = useCallback(() => {
     touchJumpHeldRef.current = false;
@@ -265,21 +644,6 @@ export default function App() {
     }
   }, []);
 
-  const handleToggleMute = useCallback(() => {
-    const nextMuted = gameAudio.toggleMute();
-    setMuted(nextMuted);
-    if (!nextMuted) {
-      gameAudio.unlock();
-      gameAudio.play('ui');
-    }
-  }, []);
-
-  const handleToggleMusic = useCallback(() => {
-    const nextMusic = gameAudio.toggleMusic();
-    setMusicEnabled(nextMusic);
-    gameAudio.play('ui');
-  }, []);
-
   // Sync Jericho soundtrack mood with current game mode & stage
   useEffect(() => {
     if (
@@ -299,7 +663,7 @@ export default function App() {
     }
   }, [hud.mode, hud.stageId]);
 
-  // Keyboard bindings
+  // Keyboard bindings (Gameplay + PS5 Console Menu Navigation)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const state = runtimeRef.current;
@@ -315,45 +679,27 @@ export default function App() {
 
       gameAudio.unlock();
 
-      if (state.mode === 'TITLE') {
-        if (key === 'Enter' || key === ' ') startStage(0);
-        return;
-      }
-
-      if (state.mode === 'STAGE_CLEAR') {
-        if (key === 'Enter' || key === ' ') {
-          if (state.stageIndex + 1 < STAGES.length) {
-            startStage(state.stageIndex + 1);
-          } else {
-            openStageSelect();
-          }
+      if (state.mode !== 'PLAYING') {
+        if (key === 'ArrowLeft' || key === 'a' || key === 'A') {
+          menuNavRef.current('left');
+        } else if (key === 'ArrowRight' || key === 'd' || key === 'D') {
+          menuNavRef.current('right');
+        } else if (key === 'ArrowUp' || key === 'w' || key === 'W') {
+          menuNavRef.current('up');
+        } else if (key === 'ArrowDown' || key === 's' || key === 'S') {
+          menuNavRef.current('down');
+        } else if (key === 'Enter' || key === ' ' || key === 'Spacebar') {
+          menuNavRef.current('confirm');
+        } else if (key === 'Escape' || key === 'Backspace' || key === 'p' || key === 'P') {
+          menuNavRef.current('back');
         }
-        return;
-      }
-
-      if (state.mode === 'STORY') {
-        if (key === 'Enter' || key === ' ' || key === 'e' || key === 'E') {
-          handleAdvanceStory();
-        }
-        return;
-      }
-
-      if (state.mode === 'VICTORY') {
-        if (key === 'Enter' || key === ' ') openStageSelect();
         return;
       }
 
       if (key === 'Escape' || key === 'p' || key === 'P') {
-        if (state.mode === 'STAGE_SELECT') {
-          state.mode = 'PLAYING';
-          syncHudNow();
-        } else {
-          togglePause();
-        }
+        togglePause();
         return;
       }
-
-      if (state.mode !== 'PLAYING') return;
 
       if (key === 'r' || key === 'R') {
         restartCurrentStage();
@@ -421,7 +767,7 @@ export default function App() {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [handleAdvanceStory, openStageSelect, restartCurrentStage, startStage, syncHudNow, togglePause]);
+  }, [restartCurrentStage, togglePause]);
 
   // Main 60fps simulation + physical Web Gamepad API loop
   useEffect(() => {
@@ -461,25 +807,21 @@ export default function App() {
       inp.gpCrouch = pad.crouch;
 
       if (pad.connected) {
-        if (state.mode === 'TITLE' && (pad.jumpPressed || pad.pausePressed)) {
-          gameAudio.unlock();
-          startStage(0);
-        } else if (state.mode === 'STAGE_CLEAR' && (pad.jumpPressed || pad.pausePressed)) {
-          if (state.stageIndex + 1 < STAGES.length) {
-            startStage(state.stageIndex + 1);
-          } else {
-            openStageSelect();
-          }
-        } else if (state.mode === 'STORY' && (pad.jumpPressed || pad.actPressed || pad.pausePressed)) {
-          handleAdvanceStory();
-        } else if (state.mode === 'VICTORY' && (pad.jumpPressed || pad.pausePressed)) {
-          openStageSelect();
-        } else if (state.mode === 'PLAYING' || state.mode === 'PAUSED' || state.mode === 'STAGE_SELECT') {
+        if (state.mode !== 'PLAYING') {
+          if (pad.upPressed) menuNavRef.current('up');
+          else if (pad.downPressed) menuNavRef.current('down');
+          else if (pad.leftPressed) menuNavRef.current('left');
+          else if (pad.rightPressed) menuNavRef.current('right');
+          else if (pad.jumpPressed) menuNavRef.current('confirm');
+          else if (pad.backPressed) menuNavRef.current('back');
+          else if (pad.pausePressed) togglePause();
+          else if (pad.selectPressed) openStageSelect();
+        } else {
           if (pad.pausePressed) {
             togglePause();
           } else if (pad.selectPressed) {
             openStageSelect();
-          } else if (state.mode === 'PLAYING') {
+          } else {
             if (pad.jumpPressed) {
               gameAudio.unlock();
               inp.jumpQueued = true;
@@ -504,13 +846,16 @@ export default function App() {
 
       const events = stepGame(state, inp, dt);
 
-      if (events.bounced) gp.rumble(70, 0.35, 0.15);
-      if (events.dashed) gp.rumble(45, 0.25, 0.1);
-      if (events.stoneLanded) gp.rumble(40, 0.2, 0.08);
-      if (events.checkpoint) gp.rumble(120, 0.3, 0.35);
-      if (events.caught) gp.rumble(260, 0.65, 0.9);
+      if (settingsRef.current.rumbleEnabled) {
+        if (events.bounced) gp.rumble(70, 0.35, 0.15);
+        if (events.dashed) gp.rumble(45, 0.25, 0.1);
+        if (events.stoneLanded) gp.rumble(40, 0.2, 0.08);
+        if (events.checkpoint) gp.rumble(120, 0.3, 0.35);
+        if (events.caught) gp.rumble(260, 0.65, 0.9);
+        if (events.stageCleared || events.storyStarted) gp.rumble(220, 0.4, 0.55);
+      }
+
       if (events.stageCleared || events.storyStarted) {
-        gp.rumble(220, 0.4, 0.55);
         refreshProgress();
       }
 
@@ -540,7 +885,7 @@ export default function App() {
       window.cancelAnimationFrame(rafId);
       gp.detach();
     };
-  }, [handleAdvanceStory, openStageSelect, refreshProgress, startStage, togglePause]);
+  }, [openStageSelect, refreshProgress, togglePause]);
 
   const stealthInfo = STEALTH_META[hud.stealthState];
   const StealthIcon = stealthInfo.Icon;
@@ -555,443 +900,450 @@ export default function App() {
   );
   const themeSpec = CONSOLE_THEMES[gamepadTheme];
   const jumpGlyph = themeSpec.faceButtons.find((b) => b.action === 'jump')?.label ?? 'A';
-  const throwGlyph = themeSpec.faceButtons.find((b) => b.action === 'throw')?.label ?? 'Y';
-  const hideGlyph = themeSpec.faceButtons.find((b) => b.action === 'hide')?.label ?? 'X';
+  const backGlyph = themeSpec.faceButtons.find((b) => b.action === 'crouch')?.label ?? 'B';
 
   return (
     <>
-    <ConsoleShell
-      theme={gamepadTheme}
-      onThemeChange={handleThemeChange}
-      inputRef={inputRef}
-      muted={muted}
-      onToggleMute={handleToggleMute}
-      musicEnabled={musicEnabled}
-      onToggleMusic={handleToggleMusic}
-      gamepadName={gamepadName}
-      stageLabel={`Fase ${hud.stageId}/12 · ${hud.stageTitle}`}
-      isHidden={hud.isHidden}
-      isCrouching={hud.isCrouching}
-      stoneReady={hud.stoneReady}
-      dashReady={hud.dashReady}
-      onJumpDown={handlePrimaryJumpDown}
-      onJumpUp={handlePrimaryJumpUp}
-      onHidePress={handleHidePress}
-      onThrowPress={handleThrowStonePress}
-      onDashPress={handleDashPress}
-      onCrouchChange={(held) => {
-        inputRef.current.padCrouch = held;
-      }}
-      onSelectPress={openStageSelect}
-      onStartPress={togglePause}
-      onRestartPress={restartCurrentStage}
-    >
-      {/* Compact Screen-Top HUD Strip */}
-      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-0.5 text-[11px] sm:text-xs">
-        <div className="flex items-center gap-2.5">
-          <span className={`inline-flex items-center gap-1 font-semibold ${stealthInfo.color}`}>
-            <StealthIcon className="h-3.5 w-3.5" />
-            <span>{stealthInfo.label}</span>
-          </span>
-          <span className="text-white/20">·</span>
-          <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#f2ca6b]">
-            <Coins className="h-3.5 w-3.5" />
-            <span>
-              {hud.coins}/{hud.totalCoins}
-            </span>
-          </span>
-          <span className="text-white/20">·</span>
-          <span className="font-mono tabular-nums text-[#c4ccd9]">
-            {formatClock(hud.elapsed)}
-          </span>
-        </div>
+      <ConsoleShell
+        theme={gamepadTheme}
+        onThemeChange={handleThemeChange}
+        inputRef={inputRef}
+        muted={!settings.sfxEnabled}
+        onToggleMute={handleToggleMute}
+        musicEnabled={settings.musicEnabled}
+        onToggleMusic={handleToggleMusic}
+        gamepadName={gamepadName}
+        stageLabel={`Fase ${hud.stageId}/12 · ${hud.stageTitle}`}
+        isHidden={hud.isHidden}
+        isCrouching={hud.isCrouching}
+        stoneReady={hud.stoneReady}
+        dashReady={hud.dashReady}
+        onJumpDown={handlePrimaryJumpDown}
+        onJumpUp={handlePrimaryJumpUp}
+        onHidePress={handleHidePress}
+        onThrowPress={handleThrowStonePress}
+        onDashPress={handleDashPress}
+        onCrouchChange={(held) => {
+          inputRef.current.padCrouch = held;
+        }}
+        onSelectPress={openStageSelect}
+        onStartPress={togglePause}
+        onRestartPress={restartCurrentStage}
+        onSettingsPress={openSettings}
+        onNavDir={(dir) => {
+          if (runtimeRef.current && runtimeRef.current.mode !== 'PLAYING') {
+            menuNavRef.current(dir);
+          }
+        }}
+        onBackPress={() => {
+          if (runtimeRef.current && runtimeRef.current.mode !== 'PLAYING') {
+            menuNavRef.current('back');
+          }
+        }}
+      >
+        {/* Compact Screen-Top HUD Strip (toggleable in Console Settings) */}
+        {settings.showHudBar && (
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-0.5 text-[11px] sm:text-xs">
+            <div className="flex items-center gap-2.5">
+              <span className={`inline-flex items-center gap-1 font-semibold ${stealthInfo.color}`}>
+                <StealthIcon className="h-3.5 w-3.5" />
+                <span>{stealthInfo.label}</span>
+              </span>
+              <span className="text-white/20">·</span>
+              <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#f2ca6b]">
+                <Coins className="h-3.5 w-3.5" />
+                <span>
+                  {hud.coins}/{hud.totalCoins}
+                </span>
+              </span>
+              <span className="text-white/20">·</span>
+              <span className="font-mono tabular-nums text-[#c4ccd9]">
+                {formatClock(hud.elapsed)}
+              </span>
+            </div>
 
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] sm:text-[11px] text-[#98a2b3] whitespace-nowrap">
-            {activeStage.goalKind === 'sycamore' ? 'Sicômoro' : `Fase ${hud.stageId}/12`}
-          </span>
-          <div className="h-1.5 w-20 sm:w-28 overflow-hidden rounded-full bg-[#222733]">
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] sm:text-[11px] text-[#98a2b3] whitespace-nowrap">
+                {activeStage.goalKind === 'sycamore' ? 'Sicômoro' : `Fase ${hud.stageId}/12`}
+              </span>
+              <div className="h-1.5 w-20 sm:w-28 overflow-hidden rounded-full bg-[#222733]">
+                <div
+                  className="h-full bg-[#e8b24f] transition-[width] duration-150"
+                  style={{ width: `${hud.progressPct}%` }}
+                />
+              </div>
+              <span className="font-mono text-[10px] sm:text-[11px] tabular-nums text-[#d3dae6] w-7 text-right">
+                {hud.progressPct}%
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* 3:2 Recessed LCD Handheld Screen */}
+        <div className="relative w-full aspect-[3/2] overflow-hidden rounded-xl border-2 border-[#2d3340] bg-[#0b0908] shadow-[inset_0_2px_12px_rgba(0,0,0,0.9),0_0_0_1px_rgba(255,255,255,0.06)]">
+          <canvas
+            ref={canvasRef}
+            width={CW}
+            height={CH}
+            className={`pixel-canvas block h-full w-full ${
+              settings.screenFilter === 'warm' ? 'sepia-[0.22] saturate-[1.15]' : ''
+            }`}
+          />
+
+          {/* Subtle CRT Scanlines Filter Overlay */}
+          {settings.screenFilter === 'crt' && (
             <div
-              className="h-full bg-[#e8b24f] transition-[width] duration-150"
-              style={{ width: `${hud.progressPct}%` }}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 opacity-30"
+              style={{
+                backgroundImage:
+                  'repeating-linear-gradient(0deg, rgba(0,0,0,0.55) 0px, rgba(0,0,0,0.55) 1px, transparent 1px, transparent 3px)',
+                boxShadow: 'inset 0 0 36px rgba(0,0,0,0.65)',
+              }}
             />
-          </div>
-          <span className="font-mono text-[10px] sm:text-[11px] tabular-nums text-[#d3dae6] w-7 text-right">
-            {hud.progressPct}%
-          </span>
-        </div>
-      </div>
+          )}
 
-      {/* 3:2 Recessed LCD Handheld Screen */}
-      <div className="relative w-full aspect-[3/2] overflow-hidden rounded-xl border-2 border-[#2d3340] bg-[#0b0908] shadow-[inset_0_2px_12px_rgba(0,0,0,0.9),0_0_0_1px_rgba(255,255,255,0.06)]">
-        <canvas
-          ref={canvasRef}
-          width={CW}
-          height={CH}
-          className="pixel-canvas block h-full w-full"
-        />
-
-        {/* In-game contextual tip / checkpoint / caught banner */}
-        {hud.mode === 'PLAYING' && hud.bannerText && (
-          <div className="pointer-events-none absolute inset-x-2.5 top-2.5 flex justify-center">
-            <div
-              className={`max-w-[94%] rounded-md border px-2.5 py-1 text-center text-[11px] sm:text-xs font-medium backdrop-blur-sm ${
-                hud.bannerKind === 'caught'
-                  ? 'border-[#d6453d]/70 bg-[#2b100f]/92 text-[#ffd5d1]'
-                  : hud.bannerKind === 'checkpoint'
-                  ? 'border-[#59c282]/70 bg-[#112419]/92 text-[#cdf8dc]'
-                  : 'border-[#e8b24f]/50 bg-[#16110c]/92 text-[#f7e7c8]'
-              }`}
-            >
-              {hud.bannerText}
-            </div>
-          </div>
-        )}
-
-        {/* Proximity action prompt */}
-        {hud.mode === 'PLAYING' && hud.nearPrompt && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-2.5 flex justify-center">
-            <div className="rounded-md border border-[#e8b24f]/60 bg-[#140f0b]/92 px-2.5 py-1 text-[11px] font-medium text-[#fde6b0]">
-              {hud.nearPrompt}
-            </div>
-          </div>
-        )}
-
-        {/* ==================== TITLE OVERLAY ==================== */}
-        {hud.mode === 'TITLE' && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#100c09]/76 p-4 text-center backdrop-blur-[2px]">
-            <p className="text-[11px] font-medium tracking-widest uppercase text-[#e8b24f]">
-              Lucas 19:1–10 · Jericó
-            </p>
-            <h2 className="mt-1 font-display text-2xl sm:text-4xl font-bold text-[#fff3da]">
-              Zaqueu
-            </h2>
-            <p className="font-display text-xs sm:text-base text-[#e3cca6]">
-              Os Telhados de Jericó
-            </p>
-            <p className="mt-2.5 max-w-md text-[11px] sm:text-xs leading-relaxed text-[#d9cbb8]">
-              Salte sobre toldos, escale torres, jogue pedras ({throwGlyph}) para distrair soldados romanos e suba no sicômoro até Jesus.
-            </p>
-
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-              <button
-                type="button"
-                onClick={() => startStage(0)}
-                className="inline-flex items-center gap-1.5 rounded-md bg-[#e8b24f] px-4 py-2 text-xs sm:text-sm font-semibold text-[#17110b] hover:bg-[#f3c46b] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          {/* In-game contextual tip / checkpoint / caught banner */}
+          {hud.mode === 'PLAYING' && hud.bannerText && (
+            <div className="pointer-events-none absolute inset-x-2.5 top-2.5 flex justify-center">
+              <div
+                className={`max-w-[94%] rounded-md border px-2.5 py-1 text-center text-[11px] sm:text-xs font-medium backdrop-blur-sm ${
+                  hud.bannerKind === 'caught'
+                    ? 'border-[#d6453d]/70 bg-[#2b100f]/92 text-[#ffd5d1]'
+                    : hud.bannerKind === 'checkpoint'
+                    ? 'border-[#59c282]/70 bg-[#112419]/92 text-[#cdf8dc]'
+                    : 'border-[#e8b24f]/50 bg-[#16110c]/92 text-[#f7e7c8]'
+                }`}
               >
-                <Play className="h-3.5 w-3.5 fill-current" />
-                <span>Iniciar ({jumpGlyph})</span>
-              </button>
-              <button
-                type="button"
-                onClick={openStageSelect}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#5a4532] bg-[#1f1711]/92 px-3.5 py-2 text-xs sm:text-sm font-medium text-[#f2e4cc] hover:bg-[#2d2118] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Grid className="h-3.5 w-3.5 text-[#e8b24f]" />
-                <span>Fases (1–12)</span>
-              </button>
-            </div>
-
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] text-[#cbbca8]">
-              <span>{jumpGlyph} Pular</span>
-              <span>·</span>
-              <span>{throwGlyph} Jogar Pedra</span>
-              <span>·</span>
-              <span>{hideGlyph} Ocultar</span>
-              <span>·</span>
-              <span>{themeSpec.rLabel} Rolar</span>
-            </div>
-          </div>
-        )}
-
-        {/* ==================== 12-STAGE SELECTOR OVERLAY ==================== */}
-        {hud.mode === 'STAGE_SELECT' && (
-          <div className="absolute inset-0 flex flex-col bg-[#110d0a]/95 p-3 sm:p-4 overflow-y-auto">
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#2e2218]">
-              <div>
-                <h2 className="font-display text-sm sm:text-base font-bold text-[#fae8c7]">
-                  Jornada por Jericó · 12 Fases
-                </h2>
-                <p className="text-[10px] sm:text-xs text-[#a89580]">
-                  {clearedCount}/12 concluídas ·{' '}
-                  <span className="text-[#f2ca6b]">
-                    {medalTotals.earned}/{medalTotals.total} medalhas
-                  </span>
-                </p>
+                {hud.bannerText}
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  if (runtimeRef.current) {
-                    runtimeRef.current.mode = 'PLAYING';
-                    syncHudNow();
-                  }
-                }}
-                className="rounded-md border border-[#443325] bg-[#1e1610] px-2.5 py-1 text-xs font-medium text-[#eadac0] hover:bg-[#2c2017] whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                Voltar
-              </button>
             </div>
+          )}
 
-            <div className="mt-2.5 grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
-              {STAGES.map((st, idx) => {
-                const rec = progress.stages[st.id];
-                const medals = getStageMedals(st, rec);
-                const isCurrent = idx === hud.stageId - 1;
-                return (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() => startStage(idx)}
-                    className={`flex flex-col items-start rounded-md border p-2 text-left transition-colors cursor-pointer ${
-                      isCurrent
-                        ? 'border-[#e8b24f] bg-[#291e14]'
-                        : 'border-[#33261b] bg-[#1a130e] hover:border-[#6e5238] hover:bg-[#231912]'
-                    }`}
-                  >
-                    <div className="flex w-full items-center justify-between gap-1">
-                      <span className="font-mono text-[10px] font-semibold text-[#e8b24f]">
-                        Fase {String(st.id).padStart(2, '0')}
-                      </span>
-                      {rec?.cleared ? (
-                        <span className="inline-flex items-center gap-0.5 text-[10px] text-[#74dc9b]">
-                          <Check className="h-2.5 w-2.5" />
-                          <span>{rec.bestTime != null ? formatClock(rec.bestTime) : 'OK'}</span>
-                        </span>
-                      ) : (
-                        <span className="text-[9px] text-[#8d7c69]">
-                          {st.id === 1 ? 'Intro' : st.id === 12 ? 'Final' : ''}
-                        </span>
-                      )}
-                    </div>
-                    <span className="mt-0.5 text-[11px] font-semibold text-[#f5ead7] line-clamp-1">
-                      {st.title}
+          {/* Proximity action prompt */}
+          {hud.mode === 'PLAYING' && hud.nearPrompt && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-2.5 flex justify-center">
+              <div className="rounded-md border border-[#e8b24f]/60 bg-[#140f0b]/92 px-2.5 py-1 text-[11px] font-medium text-[#fde6b0]">
+                {hud.nearPrompt}
+              </div>
+            </div>
+          )}
+
+          {/* ==================== 1. PS5-STYLE CONSOLE HOME HUB ==================== */}
+          {hud.mode === 'TITLE' && (
+            <PS5HomeHub
+              focusIndex={homeFocus}
+              onFocusChange={setHomeFocus}
+              nextStageIndex={nextStageIndex}
+              nextStageTitle={STAGES[nextStageIndex]?.title ?? STAGES[0].title}
+              clearedCount={clearedCount}
+              medalsEarned={medalTotals.earned}
+              medalsTotal={medalTotals.total}
+              gamepadTheme={gamepadTheme}
+              gamepadName={gamepadName}
+              onStartContinue={() => startStage(nextStageIndex)}
+              onOpenStages={openStageSelect}
+              onOpenSettings={openSettings}
+            />
+          )}
+
+          {/* ==================== 2. 12-STAGE SELECTOR (PS5 FOCUS GRID) ==================== */}
+          {hud.mode === 'STAGE_SELECT' && (
+            <div className="absolute inset-0 flex flex-col bg-gradient-to-br from-[#090d16]/96 via-[#101522]/96 to-[#16110d]/96 p-3 sm:p-4 overflow-y-auto backdrop-blur-md">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
+                <div>
+                  <h2 className="font-display text-sm sm:text-base font-bold text-white">
+                    Jornada por Jericó · 12 Fases
+                  </h2>
+                  <p className="text-[10px] sm:text-xs text-[#9ca9bf]">
+                    {clearedCount}/12 concluídas ·{' '}
+                    <span className="text-[#f2ca6b]">
+                      {medalTotals.earned}/{medalTotals.total} medalhas
                     </span>
-                    <div className="mt-1 flex w-full items-center justify-between gap-1">
-                      <span className="text-[9px] text-[#9e8c78] line-clamp-1">
-                        {st.subtitle}
-                      </span>
-                      <span className="inline-flex items-center gap-1 shrink-0">
-                        <span
-                          title="Medalha Furtivo: 0 alertas"
-                          className={medals.stealth ? 'text-[#74dc9b]' : 'text-[#433528]'}
-                        >
-                          <EyeOff className="h-3 w-3" />
-                        </span>
-                        <span
-                          title="Medalha Colecionador: todas as moedas"
-                          className={medals.collector ? 'text-[#f2ca6b]' : 'text-[#433528]'}
-                        >
-                          <Coins className="h-3 w-3" />
-                        </span>
-                        <span
-                          title={`Medalha Veloz: até ${formatClock(medals.parTime)}`}
-                          className={medals.speed ? 'text-[#6ec2f7]' : 'text-[#433528]'}
-                        >
-                          <Timer className="h-3 w-3" />
-                        </span>
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* ==================== PAUSE OVERLAY ==================== */}
-        {hud.mode === 'PAUSED' && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#100c09]/84 p-4 text-center backdrop-blur-[2px]">
-            <h2 className="font-display text-xl sm:text-2xl font-bold text-[#fae8c7]">
-              Pausado
-            </h2>
-            <p className="mt-1 text-xs text-[#b5a38e]">
-              Fase {hud.stageId} · {hud.stageTitle}
-            </p>
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-              <button
-                type="button"
-                onClick={togglePause}
-                className="inline-flex items-center gap-1.5 rounded-md bg-[#e8b24f] px-4 py-2 text-xs sm:text-sm font-semibold text-[#17110b] hover:bg-[#f3c46b] whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Play className="h-3.5 w-3.5 fill-current" />
-                <span>Continuar ({jumpGlyph})</span>
-              </button>
-              <button
-                type="button"
-                onClick={restartCurrentStage}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#4a3828] bg-[#1f1711] px-3.5 py-2 text-xs sm:text-sm font-medium text-[#f2e4cc] hover:bg-[#2d2118] whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>Reiniciar</span>
-              </button>
-              <button
-                type="button"
-                onClick={openStageSelect}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#4a3828] bg-[#1f1711] px-3.5 py-2 text-xs sm:text-sm font-medium text-[#f2e4cc] hover:bg-[#2d2118] whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Grid className="h-3.5 w-3.5" />
-                <span>Fases</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* ==================== STAGE CLEAR OVERLAY ==================== */}
-        {hud.mode === 'STAGE_CLEAR' && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#100c09]/88 p-4 text-center backdrop-blur-[2px]">
-            <p className="text-[11px] font-semibold uppercase tracking-widest text-[#74dc9b]">
-              Fase {hud.stageId} Concluída
-            </p>
-            <h2 className="mt-1 font-display text-xl sm:text-2xl font-bold text-[#fff2d6]">
-              {hud.stageTitle}
-            </h2>
-            <p className="mt-1.5 max-w-md text-[11px] italic text-[#d8c4a4]">
-              {hud.stageScripture}
-            </p>
-
-            <div className="mt-3 flex items-center gap-4 text-[11px] font-mono tabular-nums text-[#e6d7c3]">
-              <span>Tempo {formatClock(hud.elapsed)}</span>
-              <span className="text-[#4f3d2d]">·</span>
-              <span className="text-[#f2ca6b]">
-                Moedas {hud.coins}/{hud.totalCoins}
-              </span>
-              <span className="text-[#4f3d2d]">·</span>
-              <span>Alertas {hud.caughtCount}</span>
-            </div>
-
-            {/* 3 Performance Medals Strip */}
-            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 text-[10px] font-semibold">
-              <span
-                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 ${
-                  currentRunMedals.stealth
-                    ? 'border-[#74dc9b]/60 bg-[#142c1d] text-[#8ef0b2]'
-                    : 'border-[#33271d] bg-[#19130e] text-[#6d5c4c]'
-                }`}
-              >
-                <EyeOff className="h-3 w-3" />
-                <span>Furtivo</span>
-              </span>
-              <span
-                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 ${
-                  currentRunMedals.collector
-                    ? 'border-[#f2ca6b]/60 bg-[#2d2210] text-[#ffe18c]'
-                    : 'border-[#33271d] bg-[#19130e] text-[#6d5c4c]'
-                }`}
-              >
-                <Coins className="h-3 w-3" />
-                <span>Colecionador</span>
-              </span>
-              <span
-                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 ${
-                  currentRunMedals.speed
-                    ? 'border-[#6ec2f7]/60 bg-[#122533] text-[#9ad8ff]'
-                    : 'border-[#33271d] bg-[#19130e] text-[#6d5c4c]'
-                }`}
-              >
-                <Timer className="h-3 w-3" />
-                <span>Veloz ≤ {formatClock(currentRunMedals.parTime)}</span>
-              </span>
-            </div>
-
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-              {hud.stageId < STAGES.length && (
+                  </p>
+                </div>
                 <button
                   type="button"
-                  onClick={() => startStage(hud.stageId)}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-[#e8b24f] px-4 py-2 text-xs sm:text-sm font-semibold text-[#17110b] hover:bg-[#f3c46b] whitespace-nowrap shrink-0 cursor-pointer"
+                  onClick={() => menuNavRef.current('back')}
+                  className="rounded-lg border border-white/15 bg-white/8 px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/16 whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <span>Próxima Fase ({jumpGlyph})</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
+                  Voltar ({backGlyph})
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={restartCurrentStage}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#4a3828] bg-[#1f1711] px-3.5 py-2 text-xs sm:text-sm font-medium text-[#f2e4cc] hover:bg-[#2d2118] whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>Repetir</span>
-              </button>
-            </div>
-          </div>
-        )}
+              </div>
 
-        {/* ==================== STAGE 12 BIBLICAL CUTSCENE ==================== */}
-        {hud.mode === 'STORY' && (
-          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#120d0a] via-[#120d0a]/95 to-transparent px-3 pb-3 pt-8">
-            <div className="mx-auto max-w-lg rounded-md border border-[#5a432b] bg-[#18110c]/95 p-3">
-              <div className="flex items-center justify-between gap-2 text-[11px] text-[#e8b24f]">
-                <span className="inline-flex items-center gap-1.5 font-semibold">
-                  <BookOpen className="h-3.5 w-3.5" />
-                  <span>{hud.storyVerse}</span>
-                </span>
-                <span className="font-mono tabular-nums text-[#a89580]">
-                  {hud.storyIndex + 1}/{JESUS_ENCOUNTER_PAGES.length}
+              <div className="mt-2.5 grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
+                {STAGES.map((st, idx) => {
+                  const rec = progress.stages[st.id];
+                  const medals = getStageMedals(st, rec);
+                  const isFocused = idx === stageFocus;
+                  return (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onMouseEnter={() => setStageFocus(idx)}
+                      onClick={() => startStage(idx)}
+                      className={`flex flex-col items-start rounded-xl border p-2 text-left transition-all duration-150 cursor-pointer ${
+                        isFocused
+                          ? 'border-white bg-white/14 shadow-[0_0_0_2px_rgba(112,184,255,0.5)]'
+                          : 'border-white/10 bg-[#131926]/80 hover:border-white/30 hover:bg-white/10'
+                      }`}
+                    >
+                      <div className="flex w-full items-center justify-between gap-1">
+                        <span className="font-mono text-[10px] font-semibold text-[#7ec0ff]">
+                          Fase {String(st.id).padStart(2, '0')}
+                        </span>
+                        {rec?.cleared ? (
+                          <span className="inline-flex items-center gap-0.5 text-[10px] text-[#74dc9b]">
+                            <Check className="h-2.5 w-2.5" />
+                            <span>{rec.bestTime != null ? formatClock(rec.bestTime) : 'OK'}</span>
+                          </span>
+                        ) : (
+                          <span className="text-[9px] text-[#8d9cb4]">
+                            {st.id === 1 ? 'Intro' : st.id === 12 ? 'Final' : ''}
+                          </span>
+                        )}
+                      </div>
+                      <span className="mt-0.5 text-[11px] font-semibold text-white line-clamp-1">
+                        {st.title}
+                      </span>
+                      <div className="mt-1 flex w-full items-center justify-between gap-1">
+                        <span className="text-[9px] text-[#98a6bd] line-clamp-1">
+                          {st.subtitle}
+                        </span>
+                        <span className="inline-flex items-center gap-1 shrink-0">
+                          <span
+                            title="Medalha Furtivo: 0 alertas"
+                            className={medals.stealth ? 'text-[#74dc9b]' : 'text-[#3a4354]'}
+                          >
+                            <EyeOff className="h-3 w-3" />
+                          </span>
+                          <span
+                            title="Medalha Colecionador: todas as moedas"
+                            className={medals.collector ? 'text-[#f2ca6b]' : 'text-[#3a4354]'}
+                          >
+                            <Coins className="h-3 w-3" />
+                          </span>
+                          <span
+                            title={`Medalha Veloz: até ${formatClock(medals.parTime)}`}
+                            className={medals.speed ? 'text-[#6ec2f7]' : 'text-[#3a4354]'}
+                          >
+                            <Timer className="h-3 w-3" />
+                          </span>
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mt-auto pt-2 flex items-center justify-between text-[9px] sm:text-[10px] text-[#9aa8c0]">
+                <span>▲▼◄► Escolher fase</span>
+                <span>
+                  {jumpGlyph} Jogar · {backGlyph} Voltar
                 </span>
               </div>
-              <p className="mt-1.5 text-[11px] sm:text-xs leading-relaxed text-[#f5ebd9]">
-                {hud.storyText}
+            </div>
+          )}
+
+          {/* ==================== 3. PS5 CONTROL CENTER (PAUSE) ==================== */}
+          {hud.mode === 'PAUSED' && (
+            <PS5ControlCenter
+              hud={hud}
+              focusIndex={pauseFocus}
+              onFocusChange={setPauseFocus}
+              settings={settings}
+              gamepadTheme={gamepadTheme}
+              onResume={togglePause}
+              onRestart={restartCurrentStage}
+              onOpenStages={openStageSelect}
+              onOpenSettings={openSettings}
+              onGoHome={openHomeHub}
+              onToggleSetting={(key) => {
+                updateSettings({ [key]: !settings[key] });
+                gameAudio.play('ui');
+              }}
+              onCycleFilter={handleCycleFilter}
+            />
+          )}
+
+          {/* ==================== 4. PS5-STYLE SETTINGS MENU ==================== */}
+          {hud.mode === 'SETTINGS' && (
+            <PS5SettingsMenu
+              category={settingsCategory}
+              onCategoryChange={setSettingsCategory}
+              rowFocus={settingsRow}
+              onRowFocusChange={setSettingsRow}
+              paneFocus={settingsPane}
+              onPaneFocusChange={setSettingsPane}
+              settings={settings}
+              gamepadTheme={gamepadTheme}
+              gamepadName={gamepadName}
+              confirmResetArmed={confirmResetArmed}
+              rumbleTested={rumbleTested}
+              onUpdateSettings={updateSettings}
+              onThemeChange={handleThemeChange}
+              onTestRumble={handleTestRumble}
+              onRestoreDefaults={handleRestoreDefaults}
+              onRequestClearProgress={handleRequestClearProgress}
+              onClose={closeSettings}
+            />
+          )}
+
+          {/* ==================== 5. STAGE CLEAR OVERLAY ==================== */}
+          {hud.mode === 'STAGE_CLEAR' && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#090d16]/88 p-4 text-center backdrop-blur-sm">
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-[#74dc9b]">
+                Fase {hud.stageId} Concluída
               </p>
-              <div className="mt-2.5 flex justify-end">
+              <h2 className="mt-1 font-display text-xl sm:text-2xl font-bold text-white">
+                {hud.stageTitle}
+              </h2>
+              <p className="mt-1.5 max-w-md text-[11px] italic text-[#d8c4a4]">
+                {hud.stageScripture}
+              </p>
+
+              <div className="mt-3 flex items-center gap-4 text-[11px] font-mono tabular-nums text-[#dce5f5]">
+                <span>Tempo {formatClock(hud.elapsed)}</span>
+                <span className="text-white/20">·</span>
+                <span className="text-[#f2ca6b]">
+                  Moedas {hud.coins}/{hud.totalCoins}
+                </span>
+                <span className="text-white/20">·</span>
+                <span>Alertas {hud.caughtCount}</span>
+              </div>
+
+              {/* 3 Performance Medals Strip */}
+              <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 text-[10px] font-semibold">
+                <span
+                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 ${
+                    currentRunMedals.stealth
+                      ? 'border-[#74dc9b]/60 bg-[#142c1d] text-[#8ef0b2]'
+                      : 'border-white/10 bg-white/5 text-[#758299]'
+                  }`}
+                >
+                  <EyeOff className="h-3 w-3" />
+                  <span>Furtivo</span>
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 ${
+                    currentRunMedals.collector
+                      ? 'border-[#f2ca6b]/60 bg-[#2d2210] text-[#ffe18c]'
+                      : 'border-white/10 bg-white/5 text-[#758299]'
+                  }`}
+                >
+                  <Coins className="h-3 w-3" />
+                  <span>Colecionador</span>
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 ${
+                    currentRunMedals.speed
+                      ? 'border-[#6ec2f7]/60 bg-[#122533] text-[#9ad8ff]'
+                      : 'border-white/10 bg-white/5 text-[#758299]'
+                  }`}
+                >
+                  <Timer className="h-3 w-3" />
+                  <span>Veloz ≤ {formatClock(currentRunMedals.parTime)}</span>
+                </span>
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                {hud.stageId < STAGES.length && (
+                  <button
+                    type="button"
+                    onClick={() => startStage(hud.stageId)}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs sm:text-sm font-semibold text-[#0b101b] ring-2 ring-[#70b8ff] hover:bg-white/95 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <span>Próxima Fase ({jumpGlyph})</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={handleAdvanceStory}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-[#e8b24f] px-3.5 py-1.5 text-xs font-semibold text-[#17110b] hover:bg-[#f3c46b] whitespace-nowrap shrink-0 cursor-pointer"
+                  onClick={restartCurrentStage}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/8 px-3.5 py-2 text-xs sm:text-sm font-medium text-white hover:bg-white/16 whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <span>
-                    {hud.storyIndex + 1 < JESUS_ENCOUNTER_PAGES.length
-                      ? `Continuar (${jumpGlyph})`
-                      : 'Concluir Encontro'}
-                  </span>
-                  <ArrowRight className="h-3.5 w-3.5" />
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Repetir</span>
                 </button>
               </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* ==================== FINAL VICTORY OVERLAY ==================== */}
-        {hud.mode === 'VICTORY' && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#100c09]/88 p-4 text-center backdrop-blur-[2px]">
-            <p className="text-[11px] font-semibold uppercase tracking-widest text-[#e8b24f]">
-              Lucas 19:9–10
-            </p>
-            <h2 className="mt-1 font-display text-xl sm:text-2xl font-bold text-[#fff4dc]">
-              “Hoje houve salvação nesta casa”
-            </h2>
-            <p className="mt-2 max-w-md text-[11px] sm:text-xs leading-relaxed text-[#dfd1be]">
-              Zaqueu atravessou Jericó, subiu no sicômoro e foi chamado pelo nome por Jesus.
-            </p>
-            <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-md border border-[#e8b24f]/40 bg-[#22190f] px-3 py-1 text-[11px] font-semibold text-[#f5cf72]">
-              <Trophy className="h-3.5 w-3.5" />
-              <span>
-                {medalTotals.earned}/{medalTotals.total} medalhas conquistadas em Jericó
-              </span>
+          {/* ==================== 6. STAGE 12 BIBLICAL CUTSCENE ==================== */}
+          {hud.mode === 'STORY' && (
+            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0b0e16] via-[#0b0e16]/95 to-transparent px-3 pb-3 pt-8">
+              <div className="mx-auto max-w-lg rounded-xl border border-[#5a432b] bg-[#16110c]/95 p-3">
+                <div className="flex items-center justify-between gap-2 text-[11px] text-[#e8b24f]">
+                  <span className="inline-flex items-center gap-1.5 font-semibold">
+                    <BookOpen className="h-3.5 w-3.5" />
+                    <span>{hud.storyVerse}</span>
+                  </span>
+                  <span className="font-mono tabular-nums text-[#a89580]">
+                    {hud.storyIndex + 1}/{JESUS_ENCOUNTER_PAGES.length}
+                  </span>
+                </div>
+                <p className="mt-1.5 text-[11px] sm:text-xs leading-relaxed text-[#f5ebd9]">
+                  {hud.storyText}
+                </p>
+                <div className="mt-2.5 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleAdvanceStory}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#e8b24f] px-3.5 py-1.5 text-xs font-semibold text-[#17110b] hover:bg-[#f3c46b] whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <span>
+                      {hud.storyIndex + 1 < JESUS_ENCOUNTER_PAGES.length
+                        ? `Continuar (${jumpGlyph})`
+                        : 'Concluir Encontro'}
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
             </div>
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-              <button
-                type="button"
-                onClick={() => startStage(0)}
-                className="inline-flex items-center gap-1.5 rounded-md bg-[#e8b24f] px-4 py-2 text-xs sm:text-sm font-semibold text-[#17110b] hover:bg-[#f3c46b] whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>Jogar Novamente</span>
-              </button>
-              <button
-                type="button"
-                onClick={openStageSelect}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#5a4532] bg-[#1f1711] px-3.5 py-2 text-xs sm:text-sm font-medium text-[#f2e4cc] hover:bg-[#2d2118] whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Grid className="h-3.5 w-3.5 text-[#e8b24f]" />
-                <span>Todas as 12 Fases</span>
-              </button>
+          )}
+
+          {/* ==================== 7. FINAL VICTORY OVERLAY ==================== */}
+          {hud.mode === 'VICTORY' && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#090d16]/88 p-4 text-center backdrop-blur-sm">
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-[#e8b24f]">
+                Lucas 19:9–10
+              </p>
+              <h2 className="mt-1 font-display text-xl sm:text-2xl font-bold text-white">
+                “Hoje houve salvação nesta casa”
+              </h2>
+              <p className="mt-2 max-w-md text-[11px] sm:text-xs leading-relaxed text-[#d3dce9]">
+                Zaqueu atravessou Jericó, subiu no sicômoro e foi chamado pelo nome por Jesus.
+              </p>
+              <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-md border border-[#e8b24f]/40 bg-[#22190f] px-3 py-1 text-[11px] font-semibold text-[#f5cf72]">
+                <Trophy className="h-3.5 w-3.5" />
+                <span>
+                  {medalTotals.earned}/{medalTotals.total} medalhas conquistadas em Jericó
+                </span>
+              </div>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => startStage(0)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs sm:text-sm font-semibold text-[#0b101b] ring-2 ring-[#70b8ff] hover:bg-white/95 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Jogar Novamente</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={openStageSelect}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/8 px-3.5 py-2 text-xs sm:text-sm font-medium text-white hover:bg-white/16 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Grid className="h-3.5 w-3.5 text-[#70b8ff]" />
+                  <span>Todas as 12 Fases</span>
+                </button>
+              </div>
             </div>
-          </div>
-        )}
-      </div>
-    </ConsoleShell>
-    <OfflineIndicator />
+          )}
+        </div>
+      </ConsoleShell>
+      <OfflineIndicator />
     </>
   );
 }

@@ -5,6 +5,7 @@ import {
   Menu,
   Music,
   RotateCcw,
+  Settings,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -200,6 +201,9 @@ interface ConsoleShellProps {
   onSelectPress: () => void;
   onStartPress: () => void;
   onRestartPress: () => void;
+  onSettingsPress: () => void;
+  onNavDir?: (dir: 'up' | 'down' | 'left' | 'right') => void;
+  onBackPress?: () => void;
   children: React.ReactNode;
 }
 
@@ -226,15 +230,22 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
   onSelectPress,
   onStartPress,
   onRestartPress,
+  onSettingsPress,
+  onNavDir,
+  onBackPress,
   children,
 }) => {
   const spec = CONSOLE_THEMES[theme];
 
-  const bindDir = (field: 'padUp' | 'padDown' | 'padLeft' | 'padRight') => ({
+  const bindDir = (
+    field: 'padUp' | 'padDown' | 'padLeft' | 'padRight',
+    navDir: 'up' | 'down' | 'left' | 'right'
+  ) => ({
     onPointerDown: (e: React.PointerEvent) => {
       e.preventDefault();
       (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
       inputRef.current[field] = true;
+      onNavDir?.(navDir);
     },
     onPointerUp: (e: React.PointerEvent) => {
       e.preventDefault();
@@ -270,6 +281,7 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
           e.preventDefault();
           (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
           onCrouchChange(true);
+          onBackPress?.();
         },
         onPointerUp: (e: React.PointerEvent) => {
           e.preventDefault();
@@ -383,6 +395,16 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
 
             <button
               type="button"
+              onClick={onSettingsPress}
+              title="Configurações do Console"
+              aria-label="Configurações do Console"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/10 bg-black/35 text-[#cfd6e3] hover:bg-white/10 hover:text-white transition-colors cursor-pointer shrink-0"
+            >
+              <Settings className="h-3.5 w-3.5 text-[#70b8ff]" />
+            </button>
+
+            <button
+              type="button"
               onClick={onToggleMusic}
               title={musicEnabled ? 'Desligar música de Jericó' : 'Ligar música de Jericó'}
               aria-label={musicEnabled ? 'Desligar música' : 'Ligar música'}
@@ -453,7 +475,7 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
                   <button
                     type="button"
                     aria-label="Subir ou escalar"
-                    {...bindDir('padUp')}
+                    {...bindDir('padUp', 'up')}
                     className={`flex h-10 w-10 items-center justify-center border border-white/12 bg-gradient-to-b from-[#343944] to-[#1b1f26] shadow-[0_3px_6px_rgba(0,0,0,0.65)] active:translate-y-[1px] touch-none cursor-pointer ${
                       spec.dpadStyle === 'separate' ? 'rounded-full' : 'rounded-t-md'
                     }`}
@@ -465,7 +487,7 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
                   <button
                     type="button"
                     aria-label="Esquerda"
-                    {...bindDir('padLeft')}
+                    {...bindDir('padLeft', 'left')}
                     className={`flex h-10 w-10 items-center justify-center border border-white/12 bg-gradient-to-b from-[#343944] to-[#1b1f26] shadow-[0_3px_6px_rgba(0,0,0,0.65)] active:translate-y-[1px] touch-none cursor-pointer ${
                       spec.dpadStyle === 'separate' ? 'rounded-full' : 'rounded-l-md'
                     }`}
@@ -478,7 +500,7 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
                   <button
                     type="button"
                     aria-label="Direita"
-                    {...bindDir('padRight')}
+                    {...bindDir('padRight', 'right')}
                     className={`flex h-10 w-10 items-center justify-center border border-white/12 bg-gradient-to-b from-[#343944] to-[#1b1f26] shadow-[0_3px_6px_rgba(0,0,0,0.65)] active:translate-y-[1px] touch-none cursor-pointer ${
                       spec.dpadStyle === 'separate' ? 'rounded-full' : 'rounded-r-md'
                     }`}
@@ -490,7 +512,7 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
                   <button
                     type="button"
                     aria-label="Baixo ou agachar"
-                    {...bindDir('padDown')}
+                    {...bindDir('padDown', 'down')}
                     className={`flex h-10 w-10 items-center justify-center border border-white/12 bg-gradient-to-b from-[#343944] to-[#1b1f26] shadow-[0_3px_6px_rgba(0,0,0,0.65)] active:translate-y-[1px] touch-none cursor-pointer ${
                       spec.dpadStyle === 'separate' ? 'rounded-full' : 'rounded-b-md'
                     }`}
@@ -644,7 +666,7 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
                   <button
                     type="button"
                     aria-label="Subir"
-                    {...bindDir('padUp')}
+                    {...bindDir('padUp', 'up')}
                     className="flex h-9 w-9 items-center justify-center rounded-t-md border border-white/12 bg-[#2b303a] active:bg-[#3f4654] touch-none"
                   >
                     <span className={`text-xs ${spec.dpadArrowColor}`}>▲</span>
@@ -653,7 +675,7 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
                   <button
                     type="button"
                     aria-label="Esquerda"
-                    {...bindDir('padLeft')}
+                    {...bindDir('padLeft', 'left')}
                     className="flex h-9 w-9 items-center justify-center rounded-l-md border border-white/12 bg-[#2b303a] active:bg-[#3f4654] touch-none"
                   >
                     <span className={`text-xs ${spec.dpadArrowColor}`}>◄</span>
@@ -662,7 +684,7 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
                   <button
                     type="button"
                     aria-label="Direita"
-                    {...bindDir('padRight')}
+                    {...bindDir('padRight', 'right')}
                     className="flex h-9 w-9 items-center justify-center rounded-r-md border border-white/12 bg-[#2b303a] active:bg-[#3f4654] touch-none"
                   >
                     <span className={`text-xs ${spec.dpadArrowColor}`}>►</span>
@@ -671,7 +693,7 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
                   <button
                     type="button"
                     aria-label="Baixo"
-                    {...bindDir('padDown')}
+                    {...bindDir('padDown', 'down')}
                     className="flex h-9 w-9 items-center justify-center rounded-b-md border border-white/12 bg-[#2b303a] active:bg-[#3f4654] touch-none"
                   >
                     <span className={`text-xs ${spec.dpadArrowColor}`}>▼</span>

@@ -5,9 +5,14 @@ export interface GamepadFrameInput {
   down: boolean;
   left: boolean;
   right: boolean;
+  upPressed: boolean;
+  downPressed: boolean;
+  leftPressed: boolean;
+  rightPressed: boolean;
   crouch: boolean;
   jumpHeld: boolean;
   jumpPressed: boolean;
+  backPressed: boolean;
   actPressed: boolean;
   throwPressed: boolean;
   dashPressed: boolean;
@@ -19,6 +24,11 @@ const DEADZONE = 0.28;
 
 export class GamepadController {
   private prevJump = false;
+  private prevBack = false;
+  private prevUp = false;
+  private prevDown = false;
+  private prevLeft = false;
+  private prevRight = false;
   private prevAct = false;
   private prevThrow = false;
   private prevDash = false;
@@ -132,6 +142,11 @@ export class GamepadController {
     const pad = this.findActiveGamepad();
     if (!pad) {
       this.prevJump = false;
+      this.prevBack = false;
+      this.prevUp = false;
+      this.prevDown = false;
+      this.prevLeft = false;
+      this.prevRight = false;
       this.prevAct = false;
       this.prevThrow = false;
       this.prevDash = false;
@@ -144,9 +159,14 @@ export class GamepadController {
         down: false,
         left: false,
         right: false,
+        upPressed: false,
+        downPressed: false,
+        leftPressed: false,
+        rightPressed: false,
         crouch: false,
         jumpHeld: false,
         jumpPressed: false,
+        backPressed: false,
         actPressed: false,
         throwPressed: false,
         dashPressed: false,
@@ -163,10 +183,24 @@ export class GamepadController {
     const left = this.isPressed(pad, 14) || axX < -DEADZONE;
     const right = this.isPressed(pad, 15) || axX > DEADZONE;
 
-    // Button 0 (A / Cross / B-bottom) = Jump
+    const upPressed = up && !this.prevUp;
+    const downPressed = down && !this.prevDown;
+    const leftPressed = left && !this.prevLeft;
+    const rightPressed = right && !this.prevRight;
+    this.prevUp = up;
+    this.prevDown = down;
+    this.prevLeft = left;
+    this.prevRight = right;
+
+    // Button 0 (A / Cross / B-bottom) = Jump / Confirm
     const jumpNow = this.isPressed(pad, 0);
     const jumpPressed = jumpNow && !this.prevJump;
     this.prevJump = jumpNow;
+
+    // Button 1 (B / Circle / A-right) = Back in menus, Crouch in gameplay
+    const backNow = this.isPressed(pad, 1);
+    const backPressed = backNow && !this.prevBack;
+    this.prevBack = backNow;
 
     // Button 2 (X / Square) = Hide / Interact
     const actNow = this.isPressed(pad, 2);
@@ -185,7 +219,7 @@ export class GamepadController {
 
     // Button 1 (B / Circle), 4 (LB / L1), 6 (LT / L2), or Down = Crouch / Stealth
     const crouch =
-      down || this.isPressed(pad, 1) || this.isPressed(pad, 4) || this.isPressed(pad, 6);
+      down || backNow || this.isPressed(pad, 4) || this.isPressed(pad, 6);
 
     // Button 9 (Start / Options / +) = Pause / Confirm
     const pauseNow = this.isPressed(pad, 9);
@@ -204,9 +238,14 @@ export class GamepadController {
       down,
       left,
       right,
+      upPressed,
+      downPressed,
+      leftPressed,
+      rightPressed,
       crouch,
       jumpHeld: jumpNow,
       jumpPressed,
+      backPressed,
       actPressed,
       throwPressed,
       dashPressed,

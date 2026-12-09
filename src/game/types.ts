@@ -3,6 +3,7 @@ export type GameMode =
   | 'STAGE_SELECT'
   | 'PLAYING'
   | 'PAUSED'
+  | 'SETTINGS'
   | 'STAGE_CLEAR'
   | 'STORY'
   | 'VICTORY';
@@ -273,6 +274,8 @@ export interface GameRuntime {
   storyIndex: number;
   storyPageAge: number;
   reduceMotion: boolean;
+  showTips: boolean;
+  difficulty: 'story' | 'normal' | 'master';
   shakeTimer: number;
 }
 

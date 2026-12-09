@@ -137,8 +137,27 @@ export function createInitialRuntime(reduceMotion = false): GameRuntime {
     storyIndex: 0,
     storyPageAge: 0,
     reduceMotion,
+    showTips: true,
+    difficulty: 'normal',
     shakeTimer: 0,
   };
+}
+
+export function applyRuntimeSettings(
+  state: GameRuntime,
+  opts: {
+    reduceMotion: boolean;
+    showTips: boolean;
+    difficulty: 'story' | 'normal' | 'master';
+  }
+): void {
+  state.reduceMotion = opts.reduceMotion;
+  state.showTips = opts.showTips;
+  state.difficulty = opts.difficulty;
+  if (!opts.showTips && state.bannerKind === 'tip') {
+    state.bannerText = null;
+    state.bannerTimer = 0;
+  }
 }
 
 export function getActiveStage(state: GameRuntime): StageData {
@@ -194,7 +213,7 @@ export function loadStage(state: GameRuntime, stageIndex: number, startPlaying =
   state.camX = Math.max(0, Math.min(stage.worldW - VW, stage.spawnX - VW * 0.3));
   state.camY = 0;
 
-  if (stage.tips.length > 0 && stage.tips[0].x <= stage.spawnX + 24) {
+  if (state.showTips && stage.tips.length > 0 && stage.tips[0].x <= stage.spawnX + 24) {
     state.seenTips.add(stage.tips[0].id);
     state.bannerText = stage.tips[0].text;
     state.bannerKind = 'tip';
@@ -945,13 +964,15 @@ export function stepGame(
     }
   }
 
-  for (let i = 0; i < stage.tips.length; i++) {
-    const tip = stage.tips[i];
-    if (!state.seenTips.has(tip.id) && p.x >= tip.x) {
-      state.seenTips.add(tip.id);
-      state.bannerText = tip.text;
-      state.bannerKind = 'tip';
-      state.bannerTimer = 5.6;
+  if (state.showTips) {
+    for (let i = 0; i < stage.tips.length; i++) {
+      const tip = stage.tips[i];
+      if (!state.seenTips.has(tip.id) && p.x >= tip.x) {
+        state.seenTips.add(tip.id);
+        state.bannerText = tip.text;
+        state.bannerKind = 'tip';
+        state.bannerTimer = 5.6;
+      }
     }
   }
 
@@ -999,8 +1020,10 @@ export function stepGame(
 
       if (inCone) {
         g.sawPlayer = true;
+        const diffMul =
+          state.difficulty === 'story' ? 0.65 : state.difficulty === 'master' ? 1.32 : 1.0;
         const prox = 1 - Math.min(1, Math.abs(dx) / Math.max(1, range));
-        const rate = closeTouch ? 3.4 : 1.15 + prox * 1.15;
+        const rate = (closeTouch ? 3.4 : 1.15 + prox * 1.15) * diffMul;
         const prevSusp = g.suspicion;
         g.suspicion = Math.min(1, g.suspicion + rate * dt);
 
