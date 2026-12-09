@@ -131,7 +131,7 @@ export const PS5HomeHub: React.FC<PS5HomeHubProps> = ({
   ];
 
   return (
-    <div className="absolute inset-0 flex flex-col justify-between bg-gradient-to-br from-[#090d16]/90 via-[#101420]/84 to-[#1b120b]/92 p-3 sm:p-5 backdrop-blur-[3px]">
+    <div className="absolute inset-0 flex flex-col justify-between gap-2 overflow-y-auto bg-gradient-to-br from-[#090d16]/92 via-[#101420]/86 to-[#1b120b]/92 p-2.5 sm:p-5 backdrop-blur-[3px]">
       {/* PS5 Top System Strip */}
       <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
         <div className="flex items-center gap-4 text-[11px] sm:text-xs font-medium">
@@ -350,7 +350,7 @@ export const PS5ControlCenter: React.FC<PS5ControlCenterProps> = ({
   ];
 
   return (
-    <div className="absolute inset-0 flex flex-col justify-between bg-[#080b12]/84 p-3 sm:p-5 backdrop-blur-sm">
+    <div className="absolute inset-0 flex flex-col justify-between gap-2 overflow-y-auto bg-[#080b12]/86 p-2.5 sm:p-5 backdrop-blur-sm">
       {/* Top Activity Card */}
       <div className="flex items-center justify-between gap-2 rounded-xl border border-white/12 bg-[#121826]/90 px-3 py-2 sm:px-4 sm:py-2.5">
         <div className="min-w-0">
