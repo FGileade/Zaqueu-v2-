@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -106,11 +106,11 @@ export const PS5HomeHub: React.FC<PS5HomeHubProps> = ({
 
   return (
     <div
+      data-gamepad-scroll-target="home"
       className={`scroll-region absolute inset-0 flex flex-col justify-between gap-2 sm:gap-3 ${osTheme.homeBg} p-2.5 sm:p-5 backdrop-blur-[3px] transition-colors duration-300`}
     >
       {/* Minimal Top Status Strip */}
-      <div className="flex shrink-0 items-center justify-between gap-2 text-[10px] sm:text-[11px] text-[#b7c2d6]">
-        <span className={`font-semibold ${osTheme.accentSoftText}`}>{osTheme.osName}</span>
+      <div className="flex shrink-0 items-center justify-end gap-2 text-[10px] sm:text-[11px] text-[#b7c2d6]">
         <div className="flex items-center gap-2.5">
           {gamepadName && (
             <span className={`hidden sm:inline-flex items-center gap-1 ${osTheme.accentText}`}>
@@ -189,8 +189,7 @@ export const PS5HomeHub: React.FC<PS5HomeHubProps> = ({
       </div>
 
       {/* Quiet Progress Footer */}
-      <div className="flex shrink-0 items-center justify-between text-[10px] sm:text-[11px] font-mono tabular-nums text-[#9aa6bc]">
-        <span>{clearedCount}/12 fases</span>
+      <div className="flex shrink-0 items-center justify-end text-[10px] sm:text-[11px] font-mono tabular-nums text-[#9aa6bc]">
         <span className="text-[#f2ca6b]">{medalsEarned}/{medalsTotal} medalhas</span>
       </div>
     </div>
@@ -249,6 +248,7 @@ export const PS5ControlCenter: React.FC<PS5ControlCenterProps> = ({
 
   return (
     <div
+      data-gamepad-scroll-target="pause"
       className={`scroll-region absolute inset-0 flex flex-col justify-between gap-1.5 sm:gap-2.5 ${osTheme.overlayBg} p-2 sm:p-4 backdrop-blur-sm transition-colors duration-300`}
     >
       {/* Clean Single-Line Header */}
@@ -294,7 +294,7 @@ export const PS5ControlCenter: React.FC<PS5ControlCenterProps> = ({
           })}
         </div>
 
-        {/* Visual Brand Selector (Clean Traces Only, No Extra Status Labels) */}
+        {/* Visual Brand Selector (Clean Traces Only) */}
         <div
           role="group"
           aria-label="Console"
@@ -307,22 +307,23 @@ export const PS5ControlCenter: React.FC<PS5ControlCenterProps> = ({
               <button
                 key={id}
                 type="button"
+                aria-label={shortName}
+                title={shortName}
                 aria-pressed={active}
                 onClick={() => onThemeChange(id)}
-                className={`group flex min-h-[38px] sm:min-h-[44px] items-center gap-1.5 sm:gap-2 ${osTheme.cardRadius} border px-1.5 sm:px-2 py-1 sm:py-1.5 text-left transition-all duration-150 cursor-pointer ${
+                className={`group flex min-h-[38px] sm:min-h-[44px] items-center justify-center ${osTheme.cardRadius} border px-2 py-1 sm:py-1.5 transition-all duration-150 cursor-pointer ${
                   active
                     ? `${osTheme.focusCard} text-white`
                     : `${osTheme.cardBorder} ${osTheme.cardBg} text-[#9aa8c0] ${osTheme.cardHover} hover:text-white`
                 }`}
               >
-                <div className="flex h-6 w-10 sm:h-8 sm:w-12 shrink-0 items-center justify-center rounded-md border border-white/10 bg-black/45 p-0.5">
+                <div className="flex h-7 w-14 sm:h-9 sm:w-16 shrink-0 items-center justify-center rounded-md border border-white/10 bg-black/45 p-0.5">
                   <ControllerTraceIcon
                     theme={id}
                     active={active}
                     className="h-full w-full transition-transform duration-200 group-hover:scale-105"
                   />
                 </div>
-                <span className="text-[10px] sm:text-xs font-semibold truncate">{shortName}</span>
               </button>
             );
           })}
@@ -448,6 +449,21 @@ export const PS5SettingsMenu: React.FC<PS5SettingsMenuProps> = ({
   const throwGlyph = themeSpec.faceButtons.find((b) => b.action === 'throw')?.label ?? 'Y';
   const hideGlyph = themeSpec.faceButtons.find((b) => b.action === 'hide')?.label ?? 'X';
 
+  const railRef = useRef<HTMLElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const behavior: ScrollBehavior = settings.reduceMotion ? 'auto' : 'smooth';
+    const catIdx = SETTINGS_CATEGORIES.findIndex((c) => c.id === category);
+    const railItem = railRef.current?.children[catIdx] as HTMLElement | undefined;
+    railItem?.scrollIntoView({ block: 'nearest', behavior });
+
+    if (paneFocus === 'panel') {
+      const rowItem = panelRef.current?.children[rowFocus] as HTMLElement | undefined;
+      rowItem?.scrollIntoView({ block: 'nearest', behavior });
+    }
+  }, [category, rowFocus, paneFocus, settings.reduceMotion]);
+
   const catIcons: Record<SettingsCategoryId, React.FC<{ className?: string }>> = {
     audio: Volume2,
     controls: Gamepad2,
@@ -557,7 +573,7 @@ export const PS5SettingsMenu: React.FC<PS5SettingsMenuProps> = ({
       {/* Two-Pane Body */}
       <div className="mt-2 grid min-h-0 flex-1 grid-cols-[106px_minmax(0,1fr)] sm:grid-cols-[152px_minmax(0,1fr)] gap-2 sm:gap-3.5">
         {/* Left Category Rail (5 Clean Items) */}
-        <nav aria-label="Categorias" className="scroll-region flex flex-col gap-1 sm:gap-1.5 pr-0.5">
+        <nav ref={railRef} aria-label="Categorias" className="scroll-region flex flex-col gap-1 sm:gap-1.5 pr-0.5">
           {SETTINGS_CATEGORIES.map((cat) => {
             const active = category === cat.id;
             const railFocused = paneFocus === 'rail' && active;
@@ -587,7 +603,11 @@ export const PS5SettingsMenu: React.FC<PS5SettingsMenuProps> = ({
         </nav>
 
         {/* Right Options Panel */}
-        <div className="scroll-region flex min-h-0 flex-col pr-1 space-y-1.5 sm:space-y-2">
+        <div
+          ref={panelRef}
+          data-gamepad-scroll-target="settings"
+          className="scroll-region flex min-h-0 flex-col pr-1 space-y-1.5 sm:space-y-2"
+        >
           {/* ---------- AUDIO ---------- */}
           {category === 'audio' && (
             <>

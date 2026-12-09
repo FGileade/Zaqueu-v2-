@@ -208,6 +208,7 @@ export default function App() {
   const settingsReturnModeRef = useRef<GameMode>('TITLE');
   const stageReturnModeRef = useRef<GameMode>('TITLE');
   const pauseReturnModeRef = useRef<GameMode>('PLAYING');
+  const stageCardRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const syncHudNow = useCallback(() => {
     if (!runtimeRef.current) return;
@@ -470,6 +471,7 @@ export default function App() {
     }
 
     if (state.mode === 'STAGE_SELECT') {
+      const cols = typeof window !== 'undefined' && window.innerWidth < 640 ? 2 : 3;
       if (action === 'left') {
         gameAudio.play('navMove');
         setStageFocus((prev) => (prev + STAGES.length - 1) % STAGES.length);
@@ -478,10 +480,10 @@ export default function App() {
         setStageFocus((prev) => (prev + 1) % STAGES.length);
       } else if (action === 'up') {
         gameAudio.play('navMove');
-        setStageFocus((prev) => (prev + STAGES.length - 3) % STAGES.length);
+        setStageFocus((prev) => (prev + STAGES.length - cols) % STAGES.length);
       } else if (action === 'down') {
         gameAudio.play('navMove');
-        setStageFocus((prev) => (prev + 3) % STAGES.length);
+        setStageFocus((prev) => (prev + cols) % STAGES.length);
       } else if (action === 'confirm') {
         startStage(stageFocus);
       } else if (action === 'back') {
@@ -705,9 +707,16 @@ export default function App() {
     }
   }, []);
 
-  // Viewport scroll lock: block outer page scroll/pull-to-refresh while preserving internal .scroll-region scrolling
+  // Viewport scroll lock: block outer page scroll/wheel/pull-to-refresh while preserving internal .scroll-region scrolling
   useEffect(() => {
     const preventOuterTouchMove = (e: TouchEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && target.closest('.scroll-region')) {
+        return;
+      }
+      e.preventDefault();
+    };
+    const preventOuterWheel = (e: WheelEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && target.closest('.scroll-region')) {
         return;
@@ -721,14 +730,28 @@ export default function App() {
     };
 
     document.addEventListener('touchmove', preventOuterTouchMove, { passive: false });
+    document.addEventListener('wheel', preventOuterWheel, { passive: false });
+    window.addEventListener('scroll', resetViewportScroll, { passive: true });
     window.addEventListener('resize', resetViewportScroll);
     window.addEventListener('orientationchange', resetViewportScroll);
     return () => {
       document.removeEventListener('touchmove', preventOuterTouchMove);
+      document.removeEventListener('wheel', preventOuterWheel);
+      window.removeEventListener('scroll', resetViewportScroll);
       window.removeEventListener('resize', resetViewportScroll);
       window.removeEventListener('orientationchange', resetViewportScroll);
     };
   }, []);
+
+  // Auto-scroll focused stage card into view when navigating Stage Select with Gamepad / D-Pad / Keyboard
+  useEffect(() => {
+    if (hud.mode !== 'STAGE_SELECT') return;
+    const card = stageCardRefs.current[stageFocus];
+    card?.scrollIntoView({
+      block: 'nearest',
+      behavior: settings.reduceMotion ? 'auto' : 'smooth',
+    });
+  }, [hud.mode, stageFocus, settings.reduceMotion]);
 
   // Sync Jericho soundtrack mood with current game mode & stage
   useEffect(() => {
@@ -758,7 +781,18 @@ export default function App() {
       const key = e.key;
 
       if (
-        ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Spacebar'].includes(key)
+        [
+          'ArrowUp',
+          'ArrowDown',
+          'ArrowLeft',
+          'ArrowRight',
+          ' ',
+          'Spacebar',
+          'PageUp',
+          'PageDown',
+          'Home',
+          'End',
+        ].includes(key)
       ) {
         e.preventDefault();
       }
@@ -941,12 +975,14 @@ export default function App() {
       const state = runtimeRef.current!;
       const inp = inputRef.current;
 
-      const pad = gp.poll();
+      const pad = gp.poll(dt);
       inp.gpUp = pad.up;
       inp.gpDown = pad.down;
       inp.gpLeft = pad.left;
       inp.gpRight = pad.right;
       inp.gpCrouch = pad.crouch;
+      inp.lookX = state.mode === 'PLAYING' ? pad.lookX : 0;
+      inp.lookY = state.mode === 'PLAYING' ? pad.lookY : 0;
 
       gpPressedRef.current.up = pad.up;
       gpPressedRef.current.down = pad.down;
@@ -958,6 +994,16 @@ export default function App() {
 
       if (pad.connected) {
         if (state.mode !== 'PLAYING') {
+          // Right analog stick scrolls active menu container smoothly
+          if (Math.abs(pad.lookY) > 0.01) {
+            const scrollTarget = document.querySelector(
+              '[data-gamepad-scroll-target]'
+            ) as HTMLElement | null;
+            if (scrollTarget) {
+              scrollTarget.scrollTop += pad.lookY * 320 * dt;
+            }
+          }
+
           if (pad.upPressed) {
             pulseConsoleButton('up', 120);
             menuNavRef.current('up');
@@ -1128,21 +1174,6 @@ export default function App() {
                 {formatClock(hud.elapsed)}
               </span>
             </div>
-
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] sm:text-[11px] text-[#98a2b3] whitespace-nowrap">
-                {activeStage.goalKind === 'sycamore' ? 'Sicômoro' : `Fase ${hud.stageId}/12`}
-              </span>
-              <div className="h-1.5 w-16 sm:w-28 overflow-hidden rounded-full bg-white/12">
-                <div
-                  className={`h-full transition-[width] duration-150 ${osTheme.progressFill}`}
-                  style={{ width: `${hud.progressPct}%` }}
-                />
-              </div>
-              <span className="font-mono text-[10px] sm:text-[11px] tabular-nums text-[#d3dae6] w-7 text-right">
-                {hud.progressPct}%
-              </span>
-            </div>
           </div>
         )}
 
@@ -1219,6 +1250,7 @@ export default function App() {
           {/* ==================== 2. 12-STAGE SELECTOR (CLEAN GRID) ==================== */}
           {hud.mode === 'STAGE_SELECT' && (
             <div
+              data-gamepad-scroll-target="stages"
               className={`scroll-region absolute inset-0 flex flex-col p-2.5 sm:p-4 backdrop-blur-md transition-colors duration-300 ${osTheme.overlayBg}`}
             >
               <div className="flex shrink-0 items-center justify-between gap-2 pb-1.5 sm:pb-2 border-b border-white/10">
@@ -1250,6 +1282,9 @@ export default function App() {
                   return (
                     <button
                       key={st.id}
+                      ref={(el) => {
+                        stageCardRefs.current[idx] = el;
+                      }}
                       type="button"
                       onMouseEnter={() => setStageFocus(idx)}
                       onClick={() => startStage(idx)}

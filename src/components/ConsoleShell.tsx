@@ -973,6 +973,7 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
 
   return (
     <div
+      onContextMenu={(e) => e.preventDefault()}
       className={`h-[100dvh] w-full overflow-hidden touch-none ${osTheme.pageBg} text-[#eceef2] flex flex-col items-center justify-center p-1 sm:p-2.5 lg:p-4 select-none transition-colors duration-300`}
     >
       {/* Handheld Console Chassis with Crisp Beveled Light/Shadow Outer Lines */}
@@ -988,14 +989,7 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
             <span className={`font-display text-xs sm:text-sm font-bold tracking-wide truncate ${osTheme.topBarText}`}>
               Zaqueu · Jericó
             </span>
-            <span className="hidden md:inline text-white/25">·</span>
-            <span className={`hidden md:inline text-xs truncate ${osTheme.topBarSubText}`}>
-              {stageLabel}
-            </span>
           </div>
-          <span className={`text-[10px] sm:text-[11px] font-semibold whitespace-nowrap ${osTheme.accentSoftText}`}>
-            {osTheme.osName}
-          </span>
         </div>
 
         {/* Main Handheld Body: Left Grip | Center Screen | Right Grip */}
@@ -1021,14 +1015,10 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
             {renderShoulderButton('left', false)}
 
             <div className="flex flex-col items-center gap-4 my-auto">
-              {theme === 'nintendo' ? (
+              {theme === 'nintendo' && (
                 <div className="flex w-full items-center justify-end pr-1" aria-hidden="true">
                   <span className="h-1.5 w-4 rounded-full bg-[#12161c]/90 shadow-[inset_0_1px_2px_rgba(0,0,0,0.8),0_1px_0_rgba(180,244,255,0.45)]" />
                 </div>
-              ) : (
-                <span className={`font-display text-[11px] font-bold tracking-[0.2em] uppercase ${spec.accentText}`}>
-                  {spec.name}
-                </span>
               )}
 
               {renderDPad(false)}

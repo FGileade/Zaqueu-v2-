@@ -54,6 +54,8 @@ export function createInputState(): InputState {
     gpLeft: false,
     gpRight: false,
     gpCrouch: false,
+    lookX: 0,
+    lookY: 0,
     jumpQueued: false,
     jumpHeld: false,
     actQueued: false,
@@ -1197,8 +1199,8 @@ export function stepGame(
     return events;
   }
 
-  // ========================== SMOOTH CAMERA ==========================
-  const lookAhead = p.facing * 24;
+  // ========================== SMOOTH CAMERA + GAMEPAD SCROLL-LOOK ==========================
+  const lookAhead = p.facing * 24 + input.lookX * 76;
   const targetCamX = Math.max(
     0,
     Math.min(stage.worldW - VW, p.x + lookAhead - VW * 0.42)
@@ -1206,7 +1208,7 @@ export function stepGame(
   const lerpX = state.reduceMotion ? 1 : 1 - Math.exp(-8 * dt);
   state.camX += (targetCamX - state.camX) * lerpX;
 
-  const desiredCamY = Math.min(0, Math.max(-72, p.y - VH * 0.64));
+  const desiredCamY = Math.min(12, Math.max(-88, p.y - VH * 0.64 + input.lookY * 40));
   const lerpY = state.reduceMotion ? 1 : 1 - Math.exp(-6.5 * dt);
   state.camY += (desiredCamY - state.camY) * lerpY;
 

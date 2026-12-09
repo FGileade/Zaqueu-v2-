@@ -241,6 +241,8 @@ export interface InputState {
   gpLeft: boolean;
   gpRight: boolean;
   gpCrouch: boolean;
+  lookX: number; // -1..1 Right Stick horizontal camera scroll-look
+  lookY: number; // -1..1 Right Stick vertical camera scroll-look
   // Edge-triggered queues
   jumpQueued: boolean;
   jumpHeld: boolean;
