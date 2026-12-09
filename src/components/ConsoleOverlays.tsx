@@ -14,14 +14,16 @@ import {
   SlidersHorizontal,
   Sparkles,
   Trash2,
-  Trophy,
   Vibrate,
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { CONSOLE_OS_THEMES } from '../game/consoleTheme';
 import type { DifficultyMode, PlayerSettings, ScreenFilterMode } from '../game/settings';
 import type { GamepadTheme, HudSnapshot } from '../game/types';
 import { CONSOLE_THEMES } from './ConsoleShell';
+import { ControllerTraceIcon } from './ControllerTraceIcon';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export type SettingsCategoryId = 'audio' | 'controls' | 'display' | 'gameplay';
 
@@ -67,7 +69,7 @@ function formatSeconds(seconds: number): string {
   return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
 }
 
-/* ==================== 1. PS5-STYLE CONSOLE HOME HUB ==================== */
+/* ==================== 1. CONSOLE HOME HUB (PS5 / XBOX / SWITCH) ==================== */
 interface PS5HomeHubProps {
   focusIndex: number; // 0 = Play/Continue, 1 = Stages, 2 = Settings
   onFocusChange: (idx: number) => void;
@@ -99,6 +101,7 @@ export const PS5HomeHub: React.FC<PS5HomeHubProps> = ({
 }) => {
   const clock = useLocalClock();
   const themeSpec = CONSOLE_THEMES[gamepadTheme];
+  const osTheme = CONSOLE_OS_THEMES[gamepadTheme];
   const confirmGlyph = themeSpec.faceButtons.find((b) => b.action === 'jump')?.label ?? 'A';
   const throwGlyph = themeSpec.faceButtons.find((b) => b.action === 'throw')?.label ?? 'Y';
   const hideGlyph = themeSpec.faceButtons.find((b) => b.action === 'hide')?.label ?? 'X';
@@ -122,7 +125,7 @@ export const PS5HomeHub: React.FC<PS5HomeHubProps> = ({
     },
     {
       id: 2,
-      kicker: 'Sistema do Console',
+      kicker: osTheme.osName,
       title: 'Configurações',
       meta: 'Áudio · Controles · Tela · Dificuldade',
       Icon: Settings,
@@ -131,8 +134,10 @@ export const PS5HomeHub: React.FC<PS5HomeHubProps> = ({
   ];
 
   return (
-    <div className="absolute inset-0 flex flex-col justify-between gap-2 overflow-y-auto bg-gradient-to-br from-[#090d16]/92 via-[#101420]/86 to-[#1b120b]/92 p-2.5 sm:p-5 backdrop-blur-[3px]">
-      {/* PS5 Top System Strip */}
+    <div
+      className={`absolute inset-0 flex flex-col justify-between gap-2 overflow-y-auto ${osTheme.homeBg} p-2.5 sm:p-5 backdrop-blur-[3px] transition-colors duration-300`}
+    >
+      {/* Top Console System Strip */}
       <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
         <div className="flex items-center gap-4 text-[11px] sm:text-xs font-medium">
           <button
@@ -142,7 +147,9 @@ export const PS5HomeHub: React.FC<PS5HomeHubProps> = ({
               onStartContinue();
             }}
             className={`transition-colors cursor-pointer whitespace-nowrap ${
-              focusIndex === 0 ? 'text-white font-semibold' : 'text-[#9aa6bc] hover:text-white'
+              focusIndex === 0
+                ? `${osTheme.accentText} font-semibold`
+                : 'text-[#9aa6bc] hover:text-white'
             }`}
           >
             Jogar
@@ -154,7 +161,9 @@ export const PS5HomeHub: React.FC<PS5HomeHubProps> = ({
               onOpenStages();
             }}
             className={`transition-colors cursor-pointer whitespace-nowrap ${
-              focusIndex === 1 ? 'text-white font-semibold' : 'text-[#9aa6bc] hover:text-white'
+              focusIndex === 1
+                ? `${osTheme.accentText} font-semibold`
+                : 'text-[#9aa6bc] hover:text-white'
             }`}
           >
             Fases
@@ -166,7 +175,9 @@ export const PS5HomeHub: React.FC<PS5HomeHubProps> = ({
               onOpenSettings();
             }}
             className={`transition-colors cursor-pointer whitespace-nowrap ${
-              focusIndex === 2 ? 'text-white font-semibold' : 'text-[#9aa6bc] hover:text-white'
+              focusIndex === 2
+                ? `${osTheme.accentText} font-semibold`
+                : 'text-[#9aa6bc] hover:text-white'
             }`}
           >
             Configurações
@@ -175,27 +186,32 @@ export const PS5HomeHub: React.FC<PS5HomeHubProps> = ({
 
         <div className="flex items-center gap-2.5 text-[11px] text-[#b7c2d6]">
           {gamepadName && (
-            <span className="hidden sm:inline-flex items-center gap-1 text-[#74dc9b]">
+            <span className={`hidden sm:inline-flex items-center gap-1 ${osTheme.accentText}`}>
               <Gamepad2 className="h-3.5 w-3.5" />
               <span className="max-w-[110px] truncate">{gamepadName}</span>
             </span>
           )}
+          <span className={`hidden md:inline text-[10px] font-semibold ${osTheme.accentSoftText}`}>
+            {osTheme.brandName}
+          </span>
           <button
             type="button"
             onClick={onOpenSettings}
-            title="Abrir Configurações"
-            aria-label="Abrir Configurações"
+            title={osTheme.settingsTitle}
+            aria-label={osTheme.settingsTitle}
             className="rounded-md p-1 text-[#b7c2d6] hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
           >
-            <Settings className="h-3.5 w-3.5" />
+            <Settings className={`h-3.5 w-3.5 ${osTheme.accentText}`} />
           </button>
           <span className="font-mono tabular-nums text-white/90">{clock}</span>
         </div>
       </div>
 
       {/* Hero Game Showcase */}
-      <div className="my-auto flex items-center gap-3 sm:gap-5 py-2">
-        <div className="hidden sm:block h-20 w-20 md:h-24 md:w-24 shrink-0 overflow-hidden rounded-2xl border border-white/20 bg-[#1a130e] shadow-[0_10px_28px_rgba(0,0,0,0.6)]">
+      <div className="my-auto flex items-center gap-3 sm:gap-5 py-1.5">
+        <div
+          className={`hidden sm:block h-20 w-20 md:h-24 md:w-24 shrink-0 overflow-hidden ${osTheme.cardRadius} border border-white/20 bg-[#1a130e] shadow-[0_10px_28px_rgba(0,0,0,0.6)]`}
+        >
           <img
             src="/pwa-192x192.png"
             alt="Ícone de Zaqueu: Os Telhados de Jericó"
@@ -205,8 +221,8 @@ export const PS5HomeHub: React.FC<PS5HomeHubProps> = ({
         </div>
 
         <div className="min-w-0 flex-1 text-left">
-          <p className="text-[10px] sm:text-xs font-medium text-[#e8b24f]">
-            Gileade Games · Lucas 19:1–10
+          <p className={`text-[10px] sm:text-xs font-medium ${osTheme.accentSoftText}`}>
+            Gileade Games · {osTheme.osName}
           </p>
           <h2 className="mt-0.5 font-display text-xl sm:text-3xl font-bold tracking-tight text-white leading-tight">
             Zaqueu: Os Telhados de Jericó
@@ -220,24 +236,22 @@ export const PS5HomeHub: React.FC<PS5HomeHubProps> = ({
               type="button"
               onMouseEnter={() => onFocusChange(0)}
               onClick={onStartContinue}
-              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs sm:text-sm font-semibold transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
-                focusIndex === 0
-                  ? 'bg-white text-[#0b101b] ring-2 ring-[#70b8ff] shadow-[0_0_20px_rgba(112,184,255,0.45)]'
-                  : 'bg-white/90 text-[#0b101b] hover:bg-white'
+              className={`inline-flex items-center gap-1.5 px-4 py-1.5 text-xs sm:text-sm font-semibold transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
+                focusIndex === 0 ? osTheme.primaryBtnFocused : osTheme.primaryBtn
               }`}
             >
               <Play className="h-3.5 w-3.5 fill-current" />
               <span>{clearedCount > 0 ? `Continuar Fase ${nextStageIndex + 1}` : 'Iniciar Jogo'}</span>
             </button>
 
-            <span className="text-[10px] sm:text-[11px] text-[#9aa6bc] font-mono tabular-nums">
+            <span className="text-[10px] sm:text-[11px] text-[#a5b2c7] font-mono tabular-nums">
               {clearedCount}/12 fases · {medalsEarned}/{medalsTotal} medalhas
             </span>
           </div>
         </div>
       </div>
 
-      {/* PS5 Horizontal Activity Cards */}
+      {/* Horizontal Console Activity Cards */}
       <div className="space-y-2">
         <div className="grid grid-cols-3 gap-2">
           {cards.map((card) => {
@@ -249,16 +263,16 @@ export const PS5HomeHub: React.FC<PS5HomeHubProps> = ({
                 type="button"
                 onMouseEnter={() => onFocusChange(card.id)}
                 onClick={card.onClick}
-                className={`group flex flex-col justify-between rounded-xl border p-2 sm:p-2.5 text-left transition-all duration-150 cursor-pointer ${
+                className={`group flex flex-col justify-between ${osTheme.cardRadius} border p-2 sm:p-2.5 text-left transition-all duration-150 cursor-pointer ${
                   active
-                    ? 'border-white/80 bg-white/14 shadow-[0_0_0_2px_rgba(112,184,255,0.45),0_8px_22px_rgba(0,0,0,0.5)] -translate-y-0.5'
-                    : 'border-white/10 bg-[#131926]/80 hover:border-white/30 hover:bg-white/10'
+                    ? `${osTheme.focusCard} -translate-y-0.5`
+                    : `${osTheme.cardBorder} ${osTheme.cardBg} ${osTheme.cardHover}`
                 }`}
               >
                 <div className="flex items-center justify-between gap-1 text-[9px] sm:text-[10px] text-[#9eb0cc]">
                   <span className="truncate">{card.kicker}</span>
                   <CardIcon
-                    className={`h-3 w-3 shrink-0 ${active ? 'text-[#7ec0ff]' : 'text-[#7e8ca6]'}`}
+                    className={`h-3 w-3 shrink-0 ${active ? osTheme.accentText : 'text-[#7e8ca6]'}`}
                   />
                 </div>
                 <div className="mt-1 text-[10px] sm:text-xs font-semibold text-white line-clamp-1">
@@ -292,13 +306,15 @@ export const PS5HomeHub: React.FC<PS5HomeHubProps> = ({
   );
 };
 
-/* ==================== 2. PS5-STYLE CONTROL CENTER (PAUSE) ==================== */
+/* ==================== 2. CONSOLE START MENU (PS5 / XBOX / SWITCH) ==================== */
 interface PS5ControlCenterProps {
   hud: HudSnapshot;
   focusIndex: number; // 0..4
   onFocusChange: (idx: number) => void;
   settings: PlayerSettings;
   gamepadTheme: GamepadTheme;
+  gamepadName: string | null;
+  onThemeChange: (theme: GamepadTheme) => void;
   onResume: () => void;
   onRestart: () => void;
   onOpenStages: () => void;
@@ -314,6 +330,8 @@ export const PS5ControlCenter: React.FC<PS5ControlCenterProps> = ({
   onFocusChange,
   settings,
   gamepadTheme,
+  gamepadName,
+  onThemeChange,
   onResume,
   onRestart,
   onOpenStages,
@@ -324,6 +342,7 @@ export const PS5ControlCenter: React.FC<PS5ControlCenterProps> = ({
 }) => {
   const clock = useLocalClock();
   const themeSpec = CONSOLE_THEMES[gamepadTheme];
+  const osTheme = CONSOLE_OS_THEMES[gamepadTheme];
   const confirmGlyph = themeSpec.faceButtons.find((b) => b.action === 'jump')?.label ?? 'A';
   const backGlyph = themeSpec.faceButtons.find((b) => b.action === 'crouch')?.label ?? 'B';
 
@@ -350,14 +369,28 @@ export const PS5ControlCenter: React.FC<PS5ControlCenterProps> = ({
   ];
 
   return (
-    <div className="absolute inset-0 flex flex-col justify-between gap-2 overflow-y-auto bg-[#080b12]/86 p-2.5 sm:p-5 backdrop-blur-sm">
+    <div
+      className={`absolute inset-0 flex flex-col justify-between gap-2 overflow-y-auto ${osTheme.overlayBg} p-2.5 sm:p-4 backdrop-blur-sm transition-colors duration-300`}
+    >
       {/* Top Activity Card */}
-      <div className="flex items-center justify-between gap-2 rounded-xl border border-white/12 bg-[#121826]/90 px-3 py-2 sm:px-4 sm:py-2.5">
+      <div
+        className={`flex items-center justify-between gap-2 ${osTheme.cardRadius} border ${osTheme.cardBorder} ${osTheme.cardBg} px-3 py-2 sm:px-4`}
+      >
         <div className="min-w-0">
           <div className="flex items-center gap-2 text-[10px] text-[#9eb0cc]">
-            <span>Centro de Controle</span>
+            <span className={`font-semibold ${osTheme.accentSoftText}`}>
+              {osTheme.startMenuTitle}
+            </span>
             <span>·</span>
             <span>Dificuldade {diffLabel}</span>
+            {gamepadName && (
+              <>
+                <span className="hidden sm:inline">·</span>
+                <span className={`hidden sm:inline truncate max-w-[130px] ${osTheme.accentText}`}>
+                  USB/BT: {gamepadName}
+                </span>
+              </>
+            )}
           </div>
           <h2 className="font-display text-sm sm:text-base font-bold text-white truncate">
             Fase {String(hud.stageId).padStart(2, '0')} · {hud.stageTitle}
@@ -374,9 +407,9 @@ export const PS5ControlCenter: React.FC<PS5ControlCenterProps> = ({
         </div>
       </div>
 
-      {/* Center PS5 Horizontal Dock */}
-      <div className="my-auto flex flex-col items-center gap-3">
-        <div className="grid w-full max-w-lg grid-cols-5 gap-1.5 sm:gap-2.5">
+      {/* Center Action Dock + Console Options */}
+      <div className="my-auto flex flex-col items-center gap-2.5">
+        <div className="grid w-full max-w-lg grid-cols-5 gap-1.5 sm:gap-2">
           {actions.map((act) => {
             const active = focusIndex === act.id;
             const Icon = act.Icon;
@@ -386,13 +419,13 @@ export const PS5ControlCenter: React.FC<PS5ControlCenterProps> = ({
                 type="button"
                 onMouseEnter={() => onFocusChange(act.id)}
                 onClick={act.onClick}
-                className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border px-1.5 py-2.5 sm:py-3 transition-all duration-150 cursor-pointer ${
+                className={`flex flex-col items-center justify-center gap-1 ${osTheme.cardRadius} border px-1.5 py-2 sm:py-2.5 transition-all duration-150 cursor-pointer ${
                   active
-                    ? 'border-white bg-white text-[#0c111d] shadow-[0_0_0_2px_rgba(112,184,255,0.55),0_8px_20px_rgba(0,0,0,0.5)] scale-[1.03]'
-                    : 'border-white/12 bg-[#141b2a]/85 text-[#dce4f2] hover:border-white/35 hover:bg-white/10'
+                    ? `${osTheme.focusCard} text-white scale-[1.03]`
+                    : `${osTheme.cardBorder} ${osTheme.cardBg} text-[#dce4f2] ${osTheme.cardHover}`
                 }`}
               >
-                <Icon className="h-4 w-4 sm:h-5 sm:w-5" />
+                <Icon className={`h-4 w-4 sm:h-4.5 sm:w-4.5 ${active ? osTheme.accentText : ''}`} />
                 <span className="text-[10px] sm:text-[11px] font-semibold whitespace-nowrap">
                   {act.label}
                 </span>
@@ -401,14 +434,63 @@ export const PS5ControlCenter: React.FC<PS5ControlCenterProps> = ({
           })}
         </div>
 
+        {/* Visual Console & Controller Switcher (Nintendo / PlayStation / Xbox) + Install App */}
+        <div className="w-full max-w-lg flex flex-col items-center gap-2">
+          <div
+            role="group"
+            aria-label="Escolher estilo do console"
+            className="grid w-full grid-cols-3 gap-1.5 sm:gap-2"
+          >
+            {(['nintendo', 'playstation', 'xbox'] as GamepadTheme[]).map((id) => {
+              const active = gamepadTheme === id;
+              const shortName =
+                id === 'nintendo' ? 'Nintendo' : id === 'playstation' ? 'PlayStation 5' : 'Xbox';
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => onThemeChange(id)}
+                  className={`group flex items-center gap-1.5 sm:gap-2 ${osTheme.cardRadius} border px-1.5 py-1 sm:px-2 sm:py-1.5 text-left transition-all duration-150 cursor-pointer ${
+                    active
+                      ? `${osTheme.focusCard} text-white`
+                      : `${osTheme.cardBorder} ${osTheme.cardBg} text-[#9aa8c0] ${osTheme.cardHover} hover:text-white`
+                  }`}
+                >
+                  <div className="flex h-8 w-12 sm:h-9 sm:w-14 shrink-0 items-center justify-center rounded-md border border-white/10 bg-black/45 p-0.5">
+                    <ControllerTraceIcon
+                      theme={id}
+                      active={active}
+                      className="h-full w-full transition-transform duration-200 group-hover:scale-105"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[10px] sm:text-[11px] font-semibold leading-tight truncate">
+                      {shortName}
+                    </div>
+                    <div
+                      className={`text-[8px] sm:text-[9px] truncate ${
+                        active ? osTheme.accentSoftText : 'text-[#7f8ea8]'
+                      }`}
+                    >
+                      {active ? 'Ativo' : 'Selecionar'}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <PWAInstallButton />
+        </div>
+
         {/* Quick Console Switches */}
-        <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+        <div className="flex flex-wrap items-center justify-center gap-1.5">
           <button
             type="button"
             onClick={() => onToggleSetting('musicEnabled')}
             className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[10px] sm:text-[11px] font-medium transition-colors cursor-pointer ${
               settings.musicEnabled
-                ? 'border-[#74dc9b]/50 bg-[#122a1e] text-[#9bf0bc]'
+                ? osTheme.actionButtonTint
                 : 'border-white/10 bg-white/5 text-[#8c9ab2]'
             }`}
           >
@@ -421,7 +503,7 @@ export const PS5ControlCenter: React.FC<PS5ControlCenterProps> = ({
             onClick={() => onToggleSetting('sfxEnabled')}
             className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[10px] sm:text-[11px] font-medium transition-colors cursor-pointer ${
               settings.sfxEnabled
-                ? 'border-[#f2ca6b]/50 bg-[#2a2110] text-[#fce096]'
+                ? osTheme.actionButtonTint
                 : 'border-white/10 bg-white/5 text-[#8c9ab2]'
             }`}
           >
@@ -434,7 +516,7 @@ export const PS5ControlCenter: React.FC<PS5ControlCenterProps> = ({
             onClick={() => onToggleSetting('rumbleEnabled')}
             className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[10px] sm:text-[11px] font-medium transition-colors cursor-pointer ${
               settings.rumbleEnabled
-                ? 'border-[#70b8ff]/50 bg-[#112238] text-[#9fd0ff]'
+                ? osTheme.actionButtonTint
                 : 'border-white/10 bg-white/5 text-[#8c9ab2]'
             }`}
           >
@@ -445,9 +527,9 @@ export const PS5ControlCenter: React.FC<PS5ControlCenterProps> = ({
           <button
             type="button"
             onClick={onCycleFilter}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/8 px-2.5 py-1 text-[10px] sm:text-[11px] font-medium text-[#dce4f2] hover:bg-white/14 transition-colors cursor-pointer"
+            className={`inline-flex items-center gap-1.5 rounded-lg border ${osTheme.cardBorder} ${osTheme.cardBg} px-2.5 py-1 text-[10px] sm:text-[11px] font-medium text-[#dce4f2] ${osTheme.cardHover} transition-colors cursor-pointer`}
           >
-            <Monitor className="h-3 w-3 text-[#70b8ff]" />
+            <Monitor className={`h-3 w-3 ${osTheme.accentText}`} />
             <span>Tela: {filterLabel}</span>
           </button>
         </div>
@@ -464,7 +546,7 @@ export const PS5ControlCenter: React.FC<PS5ControlCenterProps> = ({
   );
 };
 
-/* ==================== 3. PS5-STYLE TWO-PANE SETTINGS MENU ==================== */
+/* ==================== 3. CONSOLE TWO-PANE SETTINGS MENU ==================== */
 interface PS5SettingsMenuProps {
   category: SettingsCategoryId;
   onCategoryChange: (cat: SettingsCategoryId) => void;
@@ -506,6 +588,7 @@ export const PS5SettingsMenu: React.FC<PS5SettingsMenuProps> = ({
 }) => {
   const clock = useLocalClock();
   const themeSpec = CONSOLE_THEMES[gamepadTheme];
+  const osTheme = CONSOLE_OS_THEMES[gamepadTheme];
   const confirmGlyph = themeSpec.faceButtons.find((b) => b.action === 'jump')?.label ?? 'A';
   const backGlyph = themeSpec.faceButtons.find((b) => b.action === 'crouch')?.label ?? 'B';
   const throwGlyph = themeSpec.faceButtons.find((b) => b.action === 'throw')?.label ?? 'Y';
@@ -522,10 +605,10 @@ export const PS5SettingsMenu: React.FC<PS5SettingsMenuProps> = ({
     SETTINGS_CATEGORIES.find((c) => c.id === category) ?? SETTINGS_CATEGORIES[0];
 
   const rowClass = (idx: number) =>
-    `flex items-center justify-between gap-3 rounded-xl border px-3 py-2 transition-all duration-150 ${
+    `flex items-center justify-between gap-3 ${osTheme.cardRadius} border px-3 py-2 transition-all duration-150 ${
       paneFocus === 'panel' && rowFocus === idx
-        ? 'border-white/80 bg-white/14 shadow-[0_0_0_1px_rgba(112,184,255,0.55)]'
-        : 'border-white/8 bg-[#121826]/70 hover:border-white/25'
+        ? osTheme.rowFocused
+        : `${osTheme.cardBorder} ${osTheme.cardBg} ${osTheme.cardHover}`
     }`;
 
   const renderToggle = (checked: boolean, onToggle: () => void, label: string) => (
@@ -536,9 +619,7 @@ export const PS5SettingsMenu: React.FC<PS5SettingsMenuProps> = ({
       aria-label={label}
       onClick={onToggle}
       className={`relative inline-flex h-5 w-10 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
-        checked
-          ? 'border-[#70b8ff] bg-[#2a7de1]'
-          : 'border-white/20 bg-[#1e2536]'
+        checked ? osTheme.toggleOn : 'border-white/20 bg-black/45'
       }`}
     >
       <span
@@ -583,7 +664,7 @@ export const PS5SettingsMenu: React.FC<PS5SettingsMenuProps> = ({
         <div className="w-16 sm:w-20 h-1.5 overflow-hidden rounded-full bg-white/15">
           <div
             className={`h-full transition-[width] duration-150 ${
-              disabled ? 'bg-[#5c6678]' : 'bg-[#70b8ff]'
+              disabled ? 'bg-[#5c6678]' : osTheme.sliderFill
             }`}
             style={{ width: `${value}%` }}
           />
@@ -604,13 +685,15 @@ export const PS5SettingsMenu: React.FC<PS5SettingsMenuProps> = ({
   );
 
   return (
-    <div className="absolute inset-0 flex flex-col bg-gradient-to-br from-[#090d16]/97 via-[#0e1422]/97 to-[#141219]/97 p-2.5 sm:p-4 backdrop-blur-md">
-      {/* Top PS5 Settings Header */}
+    <div
+      className={`absolute inset-0 flex flex-col ${osTheme.overlayBg} p-2.5 sm:p-4 backdrop-blur-md transition-colors duration-300`}
+    >
+      {/* Top Settings Header */}
       <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
         <div className="flex items-center gap-2 min-w-0">
-          <Settings className="h-4 w-4 text-[#70b8ff] shrink-0" />
+          <Settings className={`h-4 w-4 shrink-0 ${osTheme.accentText}`} />
           <h2 className="font-display text-sm sm:text-base font-bold text-white truncate">
-            Configurações do Console
+            {osTheme.settingsTitle}
           </h2>
           <span className="hidden sm:inline text-white/20">·</span>
           <span className="hidden sm:inline text-xs text-[#9aa8c0] truncate">
@@ -632,7 +715,7 @@ export const PS5SettingsMenu: React.FC<PS5SettingsMenuProps> = ({
         </div>
       </div>
 
-      {/* Two-Pane PS5 Body */}
+      {/* Two-Pane Body */}
       <div className="mt-2.5 grid min-h-0 flex-1 grid-cols-[120px_minmax(0,1fr)] sm:grid-cols-[164px_minmax(0,1fr)] gap-2.5 sm:gap-3.5">
         {/* Left Category Rail */}
         <nav
@@ -652,11 +735,11 @@ export const PS5SettingsMenu: React.FC<PS5SettingsMenuProps> = ({
                   onRowFocusChange(0);
                   onPaneFocusChange('panel');
                 }}
-                className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition-all duration-150 cursor-pointer ${
+                className={`flex items-center gap-2 ${osTheme.cardRadius} border px-2.5 py-2 text-left transition-all duration-150 cursor-pointer ${
                   railFocused
-                    ? 'border-white bg-white text-[#0b101b] shadow-[0_0_0_2px_rgba(112,184,255,0.55)]'
+                    ? osTheme.railFocused
                     : active
-                    ? 'border-[#70b8ff]/60 bg-[#18253d] text-white'
+                    ? osTheme.railActive
                     : 'border-transparent bg-white/4 text-[#9fb0ca] hover:bg-white/10 hover:text-white'
                 }`}
               >
@@ -770,30 +853,55 @@ export const PS5SettingsMenu: React.FC<PS5SettingsMenuProps> = ({
                   onPaneFocusChange('panel');
                   onRowFocusChange(0);
                 }}
-                className={rowClass(0)}
+                className={`flex flex-col gap-2 ${osTheme.cardRadius} border px-3 py-2 transition-all duration-150 ${
+                  paneFocus === 'panel' && rowFocus === 0
+                    ? osTheme.rowFocused
+                    : `${osTheme.cardBorder} ${osTheme.cardBg} ${osTheme.cardHover}`
+                }`}
               >
-                <div>
-                  <div className="text-[11px] sm:text-xs font-semibold text-white">
-                    Estilo do Gamepad
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[11px] sm:text-xs font-semibold text-white">
+                      Estilo do Console / Gamepad
+                    </div>
+                    <div className="text-[9px] sm:text-[10px] text-[#95a3ba]">
+                      Transforma todo o sistema, menus e botões (PS5, Xbox ou Switch)
+                    </div>
                   </div>
-                  <div className="text-[9px] sm:text-[10px] text-[#95a3ba]">
-                    Altera símbolos e acabamento do console portátil
-                  </div>
+                  <span className={`text-[10px] font-semibold whitespace-nowrap ${osTheme.accentSoftText}`}>
+                    {osTheme.brandName}
+                  </span>
                 </div>
-                <div className="inline-flex items-center rounded-lg border border-white/12 bg-black/40 p-0.5 shrink-0">
+
+                <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                   {(['playstation', 'xbox', 'nintendo'] as GamepadTheme[]).map((t) => {
                     const active = gamepadTheme === t;
-                    const lbl = t === 'playstation' ? 'PS' : t === 'xbox' ? 'Xbox' : 'Nintendo';
+                    const lbl = t === 'playstation' ? 'PS5' : t === 'xbox' ? 'Xbox' : 'Nintendo';
                     return (
                       <button
                         key={t}
                         type="button"
                         onClick={() => onThemeChange(t)}
-                        className={`rounded-md px-2 py-1 text-[10px] font-semibold transition-colors cursor-pointer ${
-                          active ? 'bg-white text-[#0b101b]' : 'text-[#9aa8c0] hover:text-white'
+                        className={`group flex flex-col overflow-hidden rounded-lg border transition-all cursor-pointer ${
+                          active
+                            ? osTheme.focusCard
+                            : 'border-white/12 bg-black/35 hover:border-white/30'
                         }`}
                       >
-                        {lbl}
+                        <div className="flex aspect-[16/10] w-full items-center justify-center bg-black/45 p-1.5">
+                          <ControllerTraceIcon
+                            theme={t}
+                            active={active}
+                            className="h-full w-full transition-transform duration-200 group-hover:scale-105"
+                          />
+                        </div>
+                        <div
+                          className={`px-1.5 py-1 text-center text-[10px] font-semibold ${
+                            active ? 'text-white' : 'text-[#9aa8c0] group-hover:text-white'
+                          }`}
+                        >
+                          {lbl}
+                        </div>
                       </button>
                     );
                   })}
@@ -844,25 +952,32 @@ export const PS5SettingsMenu: React.FC<PS5SettingsMenuProps> = ({
                 <button
                   type="button"
                   onClick={onTestRumble}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#70b8ff]/50 bg-[#162a45] px-2.5 py-1 text-[10px] sm:text-[11px] font-semibold text-[#a8d5ff] hover:bg-[#1e3a5f] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[10px] sm:text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${osTheme.actionButtonTint}`}
                 >
                   <Vibrate className="h-3 w-3" />
                   <span>Testar</span>
                 </button>
               </div>
 
-              {/* Clean Button Legend Card */}
-              <div className="rounded-xl border border-white/8 bg-black/25 px-3 py-2 text-[10px] text-[#b8c4d9]">
-                <div className="font-semibold text-[#e6edf8] mb-1">
-                  Mapa de Botões ({themeSpec.name})
+              {/* Active Controller Vector Trace + Clean Button Legend Card */}
+              <div
+                className={`flex items-center gap-3 ${osTheme.cardRadius} border ${osTheme.cardBorder} bg-black/35 px-3 py-2 text-[10px] text-[#b8c4d9]`}
+              >
+                <div className="hidden sm:flex h-14 w-22 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-black/45 p-1">
+                  <ControllerTraceIcon theme={gamepadTheme} active className="h-full w-full" />
                 </div>
-                <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 font-mono">
-                  <span>{confirmGlyph} / Espaço · Pular</span>
-                  <span>{throwGlyph} / Y · Jogar Pedra</span>
-                  <span>{hideGlyph} / E · Esconder</span>
-                  <span>{backGlyph} / {themeSpec.lLabel} · Agachar</span>
-                  <span>{themeSpec.rLabel} / Q · Rolar</span>
-                  <span>Esc / Start · Pausar</span>
+                <div className="min-w-0 flex-1">
+                  <div className={`font-semibold mb-1 ${osTheme.accentSoftText}`}>
+                    Mapa de Botões ({osTheme.brandName})
+                  </div>
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 font-mono">
+                    <span>{confirmGlyph} / Espaço · Pular</span>
+                    <span>{throwGlyph} / Y · Jogar Pedra</span>
+                    <span>{hideGlyph} / E · Esconder</span>
+                    <span>{backGlyph} / {themeSpec.lLabel} · Agachar</span>
+                    <span>{themeSpec.rLabel} / Q · Rolar</span>
+                    <span>Esc / Start · Menu</span>
+                  </div>
                 </div>
               </div>
             </>
@@ -900,7 +1015,7 @@ export const PS5SettingsMenu: React.FC<PS5SettingsMenuProps> = ({
                       onClick={() => onUpdateSettings({ screenFilter: f.id })}
                       className={`rounded-md px-2 py-1 text-[10px] font-semibold transition-colors cursor-pointer ${
                         settings.screenFilter === f.id
-                          ? 'bg-white text-[#0b101b]'
+                          ? osTheme.segmentedActive
                           : 'text-[#9aa8c0] hover:text-white'
                       }`}
                     >
@@ -1014,7 +1129,7 @@ export const PS5SettingsMenu: React.FC<PS5SettingsMenuProps> = ({
                       onClick={() => onUpdateSettings({ difficulty: d.id })}
                       className={`rounded-md px-2 py-1 text-[10px] font-semibold transition-colors cursor-pointer ${
                         settings.difficulty === d.id
-                          ? 'bg-white text-[#0b101b]'
+                          ? osTheme.segmentedActive
                           : 'text-[#9aa8c0] hover:text-white'
                       }`}
                     >
@@ -1042,9 +1157,9 @@ export const PS5SettingsMenu: React.FC<PS5SettingsMenuProps> = ({
                 <button
                   type="button"
                   onClick={onRestoreDefaults}
-                  className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/8 px-2.5 py-1 text-[10px] sm:text-[11px] font-semibold text-white hover:bg-white/15 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[10px] sm:text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${osTheme.actionButtonTint}`}
                 >
-                  <Sparkles className="h-3 w-3 text-[#f2ca6b]" />
+                  <Sparkles className="h-3 w-3" />
                   <span>Restaurar</span>
                 </button>
               </div>
@@ -1084,7 +1199,7 @@ export const PS5SettingsMenu: React.FC<PS5SettingsMenuProps> = ({
         </div>
       </div>
 
-      {/* Bottom PS5 Action Legend */}
+      {/* Bottom Action Legend */}
       <div className="mt-2 flex items-center justify-between border-t border-white/10 pt-1.5 text-[9px] sm:text-[10px] text-[#9aa8c0]">
         <span>▲▼ Navegar · ◄► Trocar/Ajustar</span>
         <span>

@@ -22,9 +22,16 @@ import {
   SETTINGS_ROW_COUNTS,
   type SettingsCategoryId,
 } from './components/ConsoleOverlays';
-import { CONSOLE_THEMES, ConsoleShell } from './components/ConsoleShell';
+import {
+  CONSOLE_THEMES,
+  ConsoleShell,
+  EMPTY_PRESSED_BUTTONS,
+  type ConsoleButtonId,
+  type PressedButtonsState,
+} from './components/ConsoleShell';
 import { OfflineIndicator } from './components/PWAInstallButton';
 import { gameAudio } from './game/audio';
+import { CONSOLE_OS_THEMES } from './game/consoleTheme';
 import { GamepadController } from './game/gamepad';
 import {
   CH,
@@ -128,6 +135,59 @@ export default function App() {
   const [progress, setProgress] = useState<SavedProgress>(() => loadProgress());
   const [gamepadTheme, setGamepadTheme] = useState<GamepadTheme>(() => loadSavedTheme());
   const [gamepadName, setGamepadName] = useState<string | null>(null);
+  const [pressedButtons, setPressedButtons] = useState<PressedButtonsState>(EMPTY_PRESSED_BUTTONS);
+  const keyPressedRef = useRef<PressedButtonsState>({ ...EMPTY_PRESSED_BUTTONS });
+  const gpPressedRef = useRef<PressedButtonsState>({ ...EMPTY_PRESSED_BUTTONS });
+  const pulsePressedRef = useRef<PressedButtonsState>({ ...EMPTY_PRESSED_BUTTONS });
+  const lastMergedPressedRef = useRef<PressedButtonsState>({ ...EMPTY_PRESSED_BUTTONS });
+  const pulseTimersRef = useRef<Partial<Record<ConsoleButtonId, number>>>({});
+
+  const syncPressedButtons = useCallback(() => {
+    const k = keyPressedRef.current;
+    const g = gpPressedRef.current;
+    const p = pulsePressedRef.current;
+    const prev = lastMergedPressedRef.current;
+    let changed = false;
+    const next = { ...prev };
+
+    (Object.keys(EMPTY_PRESSED_BUTTONS) as ConsoleButtonId[]).forEach((id) => {
+      const val = Boolean(k[id] || g[id] || p[id]);
+      if (prev[id] !== val) {
+        next[id] = val;
+        changed = true;
+      }
+    });
+
+    if (changed) {
+      lastMergedPressedRef.current = next;
+      setPressedButtons(next);
+    }
+  }, []);
+
+  const pulseConsoleButton = useCallback(
+    (id: ConsoleButtonId, durationMs = 145) => {
+      pulsePressedRef.current[id] = true;
+      syncPressedButtons();
+      const existing = pulseTimersRef.current[id];
+      if (existing != null) {
+        window.clearTimeout(existing);
+      }
+      pulseTimersRef.current[id] = window.setTimeout(() => {
+        pulsePressedRef.current[id] = false;
+        delete pulseTimersRef.current[id];
+        syncPressedButtons();
+      }, durationMs);
+    },
+    [syncPressedButtons]
+  );
+
+  useEffect(() => {
+    return () => {
+      Object.values(pulseTimersRef.current).forEach((t) => {
+        if (t != null) window.clearTimeout(t);
+      });
+    };
+  }, []);
 
   // PS5 Console Navigation Focus States
   const [homeFocus, setHomeFocus] = useState(0);
@@ -140,6 +200,7 @@ export default function App() {
   const [rumbleTested, setRumbleTested] = useState(false);
   const settingsReturnModeRef = useRef<GameMode>('TITLE');
   const stageReturnModeRef = useRef<GameMode>('TITLE');
+  const pauseReturnModeRef = useRef<GameMode>('PLAYING');
 
   const syncHudNow = useCallback(() => {
     if (!runtimeRef.current) return;
@@ -276,10 +337,6 @@ export default function App() {
     const state = runtimeRef.current;
     if (!state) return;
     gameAudio.unlock();
-    if (state.mode === 'TITLE') {
-      startStage(nextStageIndex);
-      return;
-    }
     if (state.mode === 'SETTINGS') {
       closeSettings();
       return;
@@ -290,17 +347,18 @@ export default function App() {
       syncHudNow();
       return;
     }
-    if (state.mode === 'PLAYING') {
+    if (state.mode === 'PLAYING' || state.mode === 'TITLE') {
+      pauseReturnModeRef.current = state.mode;
       state.mode = 'PAUSED';
       setPauseFocus(0);
       gameAudio.play('ui');
       syncHudNow();
     } else if (state.mode === 'PAUSED') {
-      state.mode = 'PLAYING';
+      state.mode = pauseReturnModeRef.current;
       gameAudio.play('navBack');
       syncHudNow();
     }
-  }, [closeSettings, nextStageIndex, startStage, syncHudNow]);
+  }, [closeSettings, syncHudNow]);
 
   const restartCurrentStage = useCallback(() => {
     const state = runtimeRef.current;
@@ -352,20 +410,6 @@ export default function App() {
     setConfirmResetArmed(false);
     refreshProgress();
   }, [confirmResetArmed, refreshProgress]);
-
-  const handleToggleMute = useCallback(() => {
-    gameAudio.unlock();
-    setSettings((prev) => {
-      const nextEnabled = !prev.sfxEnabled;
-      return { ...prev, sfxEnabled: nextEnabled };
-    });
-  }, []);
-
-  const handleToggleMusic = useCallback(() => {
-    gameAudio.unlock();
-    setSettings((prev) => ({ ...prev, musicEnabled: !prev.musicEnabled }));
-    gameAudio.play('ui');
-  }, []);
 
   const handleCycleFilter = useCallback(() => {
     const order: ScreenFilterMode[] = ['crisp', 'crt', 'warm'];
@@ -681,70 +725,124 @@ export default function App() {
 
       if (state.mode !== 'PLAYING') {
         if (key === 'ArrowLeft' || key === 'a' || key === 'A') {
+          pulseConsoleButton('left', 120);
           menuNavRef.current('left');
         } else if (key === 'ArrowRight' || key === 'd' || key === 'D') {
+          pulseConsoleButton('right', 120);
           menuNavRef.current('right');
         } else if (key === 'ArrowUp' || key === 'w' || key === 'W') {
+          pulseConsoleButton('up', 120);
           menuNavRef.current('up');
         } else if (key === 'ArrowDown' || key === 's' || key === 'S') {
+          pulseConsoleButton('down', 120);
           menuNavRef.current('down');
         } else if (key === 'Enter' || key === ' ' || key === 'Spacebar') {
+          pulseConsoleButton('jump', 140);
           menuNavRef.current('confirm');
         } else if (key === 'Escape' || key === 'Backspace' || key === 'p' || key === 'P') {
+          pulseConsoleButton(key === 'Escape' || key === 'p' || key === 'P' ? 'start' : 'crouch', 140);
           menuNavRef.current('back');
         }
         return;
       }
 
       if (key === 'Escape' || key === 'p' || key === 'P') {
+        pulseConsoleButton('start', 145);
         togglePause();
         return;
       }
 
       if (key === 'r' || key === 'R') {
+        pulseConsoleButton('restart', 145);
         restartCurrentStage();
         return;
       }
 
-      if (key === 'ArrowLeft' || key === 'a' || key === 'A') inp.left = true;
-      if (key === 'ArrowRight' || key === 'd' || key === 'D') inp.right = true;
-      if (key === 'ArrowUp' || key === 'w' || key === 'W') inp.up = true;
-      if (key === 'ArrowDown' || key === 's' || key === 'S') inp.down = true;
-      if (key === 'Shift' || key === 'c' || key === 'C') inp.crouch = true;
+      if (key === 'ArrowLeft' || key === 'a' || key === 'A') {
+        inp.left = true;
+        keyPressedRef.current.left = true;
+      }
+      if (key === 'ArrowRight' || key === 'd' || key === 'D') {
+        inp.right = true;
+        keyPressedRef.current.right = true;
+      }
+      if (key === 'ArrowUp' || key === 'w' || key === 'W') {
+        inp.up = true;
+        keyPressedRef.current.up = true;
+      }
+      if (key === 'ArrowDown' || key === 's' || key === 'S') {
+        inp.down = true;
+        keyPressedRef.current.down = true;
+      }
+      if (key === 'Shift' || key === 'c' || key === 'C') {
+        inp.crouch = true;
+        keyPressedRef.current.crouch = true;
+        keyPressedRef.current.lShoulder = true;
+      }
 
       // Jump: Space / Z
       if (key === ' ' || key === 'Spacebar' || key === 'z' || key === 'Z') {
         if (!e.repeat) inp.jumpQueued = true;
         keyJumpHeldRef.current = true;
+        keyPressedRef.current.jump = true;
       }
 
       // Hide / Interact: E / X
       if (key === 'e' || key === 'E' || key === 'x' || key === 'X') {
-        if (!e.repeat) inp.actQueued = true;
+        if (!e.repeat) {
+          inp.actQueued = true;
+          pulseConsoleButton('hide', 145);
+        }
       }
 
       // Throw Stone: Y / F
       if (key === 'y' || key === 'Y' || key === 'f' || key === 'F') {
-        if (!e.repeat) inp.throwQueued = true;
+        if (!e.repeat) {
+          inp.throwQueued = true;
+          pulseConsoleButton('throw', 145);
+        }
       }
 
       // Agile Roll / Dash: Q / K
       if (key === 'q' || key === 'Q' || key === 'k' || key === 'K') {
-        if (!e.repeat) inp.dashQueued = true;
+        if (!e.repeat) {
+          inp.dashQueued = true;
+          pulseConsoleButton('dash', 145);
+        }
       }
+
+      syncPressedButtons();
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
       const inp = inputRef.current;
       const key = e.key;
-      if (key === 'ArrowLeft' || key === 'a' || key === 'A') inp.left = false;
-      if (key === 'ArrowRight' || key === 'd' || key === 'D') inp.right = false;
-      if (key === 'ArrowUp' || key === 'w' || key === 'W') inp.up = false;
-      if (key === 'ArrowDown' || key === 's' || key === 'S') inp.down = false;
-      if (key === 'Shift' || key === 'c' || key === 'C') inp.crouch = false;
+      if (key === 'ArrowLeft' || key === 'a' || key === 'A') {
+        inp.left = false;
+        keyPressedRef.current.left = false;
+      }
+      if (key === 'ArrowRight' || key === 'd' || key === 'D') {
+        inp.right = false;
+        keyPressedRef.current.right = false;
+      }
+      if (key === 'ArrowUp' || key === 'w' || key === 'W') {
+        inp.up = false;
+        keyPressedRef.current.up = false;
+      }
+      if (key === 'ArrowDown' || key === 's' || key === 'S') {
+        inp.down = false;
+        keyPressedRef.current.down = false;
+      }
+      if (key === 'Shift' || key === 'c' || key === 'C') {
+        inp.crouch = false;
+        keyPressedRef.current.crouch = false;
+        keyPressedRef.current.lShoulder = false;
+      }
       if (key === ' ' || key === 'Spacebar' || key === 'z' || key === 'Z') {
         keyJumpHeldRef.current = false;
+        keyPressedRef.current.jump = false;
       }
+      syncPressedButtons();
     };
 
     const onBlur = () => {
@@ -757,6 +855,8 @@ export default function App() {
       keyJumpHeldRef.current = false;
       touchJumpHeldRef.current = false;
       inp.jumpHeld = false;
+      keyPressedRef.current = { ...EMPTY_PRESSED_BUTTONS };
+      syncPressedButtons();
     };
 
     window.addEventListener('keydown', onKeyDown);
@@ -767,7 +867,7 @@ export default function App() {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [restartCurrentStage, togglePause]);
+  }, [pulseConsoleButton, restartCurrentStage, syncPressedButtons, togglePause]);
 
   // Main 60fps simulation + physical Web Gamepad API loop
   useEffect(() => {
@@ -806,20 +906,47 @@ export default function App() {
       inp.gpRight = pad.right;
       inp.gpCrouch = pad.crouch;
 
+      gpPressedRef.current.up = pad.up;
+      gpPressedRef.current.down = pad.down;
+      gpPressedRef.current.left = pad.left;
+      gpPressedRef.current.right = pad.right;
+      gpPressedRef.current.jump = pad.jumpHeld;
+      gpPressedRef.current.crouch = pad.crouch;
+      gpPressedRef.current.lShoulder = pad.crouch;
+
       if (pad.connected) {
         if (state.mode !== 'PLAYING') {
-          if (pad.upPressed) menuNavRef.current('up');
-          else if (pad.downPressed) menuNavRef.current('down');
-          else if (pad.leftPressed) menuNavRef.current('left');
-          else if (pad.rightPressed) menuNavRef.current('right');
-          else if (pad.jumpPressed) menuNavRef.current('confirm');
-          else if (pad.backPressed) menuNavRef.current('back');
-          else if (pad.pausePressed) togglePause();
-          else if (pad.selectPressed) openStageSelect();
-        } else {
-          if (pad.pausePressed) {
+          if (pad.upPressed) {
+            pulseConsoleButton('up', 120);
+            menuNavRef.current('up');
+          } else if (pad.downPressed) {
+            pulseConsoleButton('down', 120);
+            menuNavRef.current('down');
+          } else if (pad.leftPressed) {
+            pulseConsoleButton('left', 120);
+            menuNavRef.current('left');
+          } else if (pad.rightPressed) {
+            pulseConsoleButton('right', 120);
+            menuNavRef.current('right');
+          } else if (pad.jumpPressed) {
+            pulseConsoleButton('jump', 140);
+            menuNavRef.current('confirm');
+          } else if (pad.backPressed) {
+            pulseConsoleButton('crouch', 140);
+            menuNavRef.current('back');
+          } else if (pad.pausePressed) {
+            pulseConsoleButton('start', 145);
             togglePause();
           } else if (pad.selectPressed) {
+            pulseConsoleButton('select', 145);
+            openStageSelect();
+          }
+        } else {
+          if (pad.pausePressed) {
+            pulseConsoleButton('start', 145);
+            togglePause();
+          } else if (pad.selectPressed) {
+            pulseConsoleButton('select', 145);
             openStageSelect();
           } else {
             if (pad.jumpPressed) {
@@ -829,18 +956,23 @@ export default function App() {
             if (pad.actPressed) {
               gameAudio.unlock();
               inp.actQueued = true;
+              pulseConsoleButton('hide', 145);
             }
             if (pad.throwPressed) {
               gameAudio.unlock();
               inp.throwQueued = true;
+              pulseConsoleButton('throw', 145);
             }
             if (pad.dashPressed) {
               gameAudio.unlock();
               inp.dashQueued = true;
+              pulseConsoleButton('dash', 145);
             }
           }
         }
       }
+
+      syncPressedButtons();
 
       inp.jumpHeld = keyJumpHeldRef.current || touchJumpHeldRef.current || pad.jumpHeld;
 
@@ -885,7 +1017,7 @@ export default function App() {
       window.cancelAnimationFrame(rafId);
       gp.detach();
     };
-  }, [openStageSelect, refreshProgress, togglePause]);
+  }, [openStageSelect, pulseConsoleButton, refreshProgress, syncPressedButtons, togglePause]);
 
   const stealthInfo = STEALTH_META[hud.stealthState];
   const StealthIcon = stealthInfo.Icon;
@@ -899,6 +1031,7 @@ export default function App() {
     hud.caughtCount
   );
   const themeSpec = CONSOLE_THEMES[gamepadTheme];
+  const osTheme = CONSOLE_OS_THEMES[gamepadTheme];
   const jumpGlyph = themeSpec.faceButtons.find((b) => b.action === 'jump')?.label ?? 'A';
   const backGlyph = themeSpec.faceButtons.find((b) => b.action === 'crouch')?.label ?? 'B';
 
@@ -906,18 +1039,14 @@ export default function App() {
     <>
       <ConsoleShell
         theme={gamepadTheme}
-        onThemeChange={handleThemeChange}
         inputRef={inputRef}
-        muted={!settings.sfxEnabled}
-        onToggleMute={handleToggleMute}
-        musicEnabled={settings.musicEnabled}
-        onToggleMusic={handleToggleMusic}
-        gamepadName={gamepadName}
         stageLabel={`Fase ${hud.stageId}/12 · ${hud.stageTitle}`}
         isHidden={hud.isHidden}
         isCrouching={hud.isCrouching}
         stoneReady={hud.stoneReady}
         dashReady={hud.dashReady}
+        reduceMotion={settings.reduceMotion}
+        pressedButtons={pressedButtons}
         onJumpDown={handlePrimaryJumpDown}
         onJumpUp={handlePrimaryJumpUp}
         onHidePress={handleHidePress}
@@ -929,7 +1058,6 @@ export default function App() {
         onSelectPress={openStageSelect}
         onStartPress={togglePause}
         onRestartPress={restartCurrentStage}
-        onSettingsPress={openSettings}
         onNavDir={(dir) => {
           if (runtimeRef.current && runtimeRef.current.mode !== 'PLAYING') {
             menuNavRef.current(dir);
@@ -966,9 +1094,9 @@ export default function App() {
               <span className="text-[10px] sm:text-[11px] text-[#98a2b3] whitespace-nowrap">
                 {activeStage.goalKind === 'sycamore' ? 'Sicômoro' : `Fase ${hud.stageId}/12`}
               </span>
-              <div className="h-1.5 w-20 sm:w-28 overflow-hidden rounded-full bg-[#222733]">
+              <div className="h-1.5 w-20 sm:w-28 overflow-hidden rounded-full bg-white/12">
                 <div
-                  className="h-full bg-[#e8b24f] transition-[width] duration-150"
+                  className={`h-full transition-[width] duration-150 ${osTheme.progressFill}`}
                   style={{ width: `${hud.progressPct}%` }}
                 />
               </div>
@@ -980,7 +1108,9 @@ export default function App() {
         )}
 
         {/* 3:2 Recessed LCD Handheld Screen */}
-        <div className="relative w-full aspect-[3/2] overflow-hidden rounded-xl border-2 border-[#2d3340] bg-[#0b0908] shadow-[inset_0_2px_12px_rgba(0,0,0,0.9),0_0_0_1px_rgba(255,255,255,0.06)]">
+        <div
+          className={`relative w-full aspect-[3/2] overflow-hidden rounded-xl bg-[#0b0908] transition-colors duration-300 ${osTheme.bezelBorder}`}
+        >
           <canvas
             ref={canvasRef}
             width={CW}
@@ -1047,9 +1177,11 @@ export default function App() {
             />
           )}
 
-          {/* ==================== 2. 12-STAGE SELECTOR (PS5 FOCUS GRID) ==================== */}
+          {/* ==================== 2. 12-STAGE SELECTOR (CONSOLE OS FOCUS GRID) ==================== */}
           {hud.mode === 'STAGE_SELECT' && (
-            <div className="absolute inset-0 flex flex-col bg-gradient-to-br from-[#090d16]/96 via-[#101522]/96 to-[#16110d]/96 p-3 sm:p-4 overflow-y-auto backdrop-blur-md">
+            <div
+              className={`absolute inset-0 flex flex-col p-3 sm:p-4 overflow-y-auto backdrop-blur-md transition-colors duration-300 ${osTheme.overlayBg}`}
+            >
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
                 <div>
                   <h2 className="font-display text-sm sm:text-base font-bold text-white">
@@ -1065,7 +1197,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => menuNavRef.current('back')}
-                  className="rounded-lg border border-white/15 bg-white/8 px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/16 whitespace-nowrap shrink-0 cursor-pointer"
+                  className={`border px-2.5 py-1 text-xs font-semibold text-white bg-white/8 hover:bg-white/16 whitespace-nowrap shrink-0 cursor-pointer ${osTheme.cardRadius} ${osTheme.cardBorder}`}
                 >
                   Voltar ({backGlyph})
                 </button>
@@ -1082,14 +1214,14 @@ export default function App() {
                       type="button"
                       onMouseEnter={() => setStageFocus(idx)}
                       onClick={() => startStage(idx)}
-                      className={`flex flex-col items-start rounded-xl border p-2 text-left transition-all duration-150 cursor-pointer ${
+                      className={`flex flex-col items-start border p-2 text-left transition-all duration-150 cursor-pointer ${osTheme.cardRadius} ${
                         isFocused
-                          ? 'border-white bg-white/14 shadow-[0_0_0_2px_rgba(112,184,255,0.5)]'
-                          : 'border-white/10 bg-[#131926]/80 hover:border-white/30 hover:bg-white/10'
+                          ? osTheme.focusCard
+                          : `${osTheme.cardBorder} ${osTheme.cardBg} ${osTheme.cardHover}`
                       }`}
                     >
                       <div className="flex w-full items-center justify-between gap-1">
-                        <span className="font-mono text-[10px] font-semibold text-[#7ec0ff]">
+                        <span className={`font-mono text-[10px] font-semibold ${osTheme.accentText}`}>
                           Fase {String(st.id).padStart(2, '0')}
                         </span>
                         {rec?.cleared ? (
@@ -1145,7 +1277,7 @@ export default function App() {
             </div>
           )}
 
-          {/* ==================== 3. PS5 CONTROL CENTER (PAUSE) ==================== */}
+          {/* ==================== 3. PS5 CONTROL CENTER (START MENU) ==================== */}
           {hud.mode === 'PAUSED' && (
             <PS5ControlCenter
               hud={hud}
@@ -1153,6 +1285,8 @@ export default function App() {
               onFocusChange={setPauseFocus}
               settings={settings}
               gamepadTheme={gamepadTheme}
+              gamepadName={gamepadName}
+              onThemeChange={handleThemeChange}
               onResume={togglePause}
               onRestart={restartCurrentStage}
               onOpenStages={openStageSelect}
@@ -1191,7 +1325,9 @@ export default function App() {
 
           {/* ==================== 5. STAGE CLEAR OVERLAY ==================== */}
           {hud.mode === 'STAGE_CLEAR' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#090d16]/88 p-4 text-center backdrop-blur-sm">
+            <div
+              className={`absolute inset-0 flex flex-col items-center justify-center p-4 text-center backdrop-blur-sm transition-colors duration-300 ${osTheme.overlayBg}`}
+            >
               <p className="text-[11px] font-semibold uppercase tracking-widest text-[#74dc9b]">
                 Fase {hud.stageId} Concluída
               </p>
@@ -1251,7 +1387,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => startStage(hud.stageId)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs sm:text-sm font-semibold text-[#0b101b] ring-2 ring-[#70b8ff] hover:bg-white/95 whitespace-nowrap shrink-0 cursor-pointer"
+                    className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-all ${osTheme.primaryBtnFocused}`}
                   >
                     <span>Próxima Fase ({jumpGlyph})</span>
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -1260,7 +1396,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={restartCurrentStage}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/8 px-3.5 py-2 text-xs sm:text-sm font-medium text-white hover:bg-white/16 whitespace-nowrap shrink-0 cursor-pointer"
+                  className={`inline-flex items-center gap-1.5 border bg-white/8 px-3.5 py-2 text-xs sm:text-sm font-medium text-white hover:bg-white/16 whitespace-nowrap shrink-0 cursor-pointer ${osTheme.cardRadius} ${osTheme.cardBorder}`}
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   <span>Repetir</span>
@@ -1272,7 +1408,9 @@ export default function App() {
           {/* ==================== 6. STAGE 12 BIBLICAL CUTSCENE ==================== */}
           {hud.mode === 'STORY' && (
             <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0b0e16] via-[#0b0e16]/95 to-transparent px-3 pb-3 pt-8">
-              <div className="mx-auto max-w-lg rounded-xl border border-[#5a432b] bg-[#16110c]/95 p-3">
+              <div
+                className={`mx-auto max-w-lg border border-[#5a432b] bg-[#16110c]/95 p-3 ${osTheme.cardRadius}`}
+              >
                 <div className="flex items-center justify-between gap-2 text-[11px] text-[#e8b24f]">
                   <span className="inline-flex items-center gap-1.5 font-semibold">
                     <BookOpen className="h-3.5 w-3.5" />
@@ -1289,7 +1427,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleAdvanceStory}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#e8b24f] px-3.5 py-1.5 text-xs font-semibold text-[#17110b] hover:bg-[#f3c46b] whitespace-nowrap shrink-0 cursor-pointer"
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-all ${osTheme.primaryBtnFocused}`}
                   >
                     <span>
                       {hud.storyIndex + 1 < JESUS_ENCOUNTER_PAGES.length
@@ -1305,7 +1443,9 @@ export default function App() {
 
           {/* ==================== 7. FINAL VICTORY OVERLAY ==================== */}
           {hud.mode === 'VICTORY' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#090d16]/88 p-4 text-center backdrop-blur-sm">
+            <div
+              className={`absolute inset-0 flex flex-col items-center justify-center p-4 text-center backdrop-blur-sm transition-colors duration-300 ${osTheme.overlayBg}`}
+            >
               <p className="text-[11px] font-semibold uppercase tracking-widest text-[#e8b24f]">
                 Lucas 19:9–10
               </p>
@@ -1325,7 +1465,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => startStage(0)}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs sm:text-sm font-semibold text-[#0b101b] ring-2 ring-[#70b8ff] hover:bg-white/95 whitespace-nowrap shrink-0 cursor-pointer"
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-all ${osTheme.primaryBtnFocused}`}
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   <span>Jogar Novamente</span>
@@ -1333,9 +1473,9 @@ export default function App() {
                 <button
                   type="button"
                   onClick={openStageSelect}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/8 px-3.5 py-2 text-xs sm:text-sm font-medium text-white hover:bg-white/16 whitespace-nowrap shrink-0 cursor-pointer"
+                  className={`inline-flex items-center gap-1.5 border bg-white/8 px-3.5 py-2 text-xs sm:text-sm font-medium text-white hover:bg-white/16 whitespace-nowrap shrink-0 cursor-pointer ${osTheme.cardRadius} ${osTheme.cardBorder}`}
                 >
-                  <Grid className="h-3.5 w-3.5 text-[#70b8ff]" />
+                  <Grid className={`h-3.5 w-3.5 ${osTheme.accentText}`} />
                   <span>Todas as 12 Fases</span>
                 </button>
               </div>
