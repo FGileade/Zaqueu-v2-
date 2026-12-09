@@ -23,7 +23,6 @@ import {
   type SettingsCategoryId,
 } from './components/ConsoleOverlays';
 import {
-  CONSOLE_THEMES,
   ConsoleShell,
   EMPTY_PRESSED_BUTTONS,
   type ConsoleButtonId,
@@ -688,6 +687,31 @@ export default function App() {
     }
   }, []);
 
+  // Viewport scroll lock: block outer page scroll/pull-to-refresh while preserving internal .scroll-region scrolling
+  useEffect(() => {
+    const preventOuterTouchMove = (e: TouchEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && target.closest('.scroll-region')) {
+        return;
+      }
+      e.preventDefault();
+    };
+    const resetViewportScroll = () => {
+      if (window.scrollX !== 0 || window.scrollY !== 0) {
+        window.scrollTo(0, 0);
+      }
+    };
+
+    document.addEventListener('touchmove', preventOuterTouchMove, { passive: false });
+    window.addEventListener('resize', resetViewportScroll);
+    window.addEventListener('orientationchange', resetViewportScroll);
+    return () => {
+      document.removeEventListener('touchmove', preventOuterTouchMove);
+      window.removeEventListener('resize', resetViewportScroll);
+      window.removeEventListener('orientationchange', resetViewportScroll);
+    };
+  }, []);
+
   // Sync Jericho soundtrack mood with current game mode & stage
   useEffect(() => {
     if (
@@ -1030,10 +1054,7 @@ export default function App() {
     hud.coins,
     hud.caughtCount
   );
-  const themeSpec = CONSOLE_THEMES[gamepadTheme];
   const osTheme = CONSOLE_OS_THEMES[gamepadTheme];
-  const jumpGlyph = themeSpec.faceButtons.find((b) => b.action === 'jump')?.label ?? 'A';
-  const backGlyph = themeSpec.faceButtons.find((b) => b.action === 'crouch')?.label ?? 'B';
 
   return (
     <>
@@ -1071,8 +1092,8 @@ export default function App() {
       >
         {/* Compact Screen-Top HUD Strip (toggleable in Console Settings) */}
         {settings.showHudBar && (
-          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-0.5 text-[11px] sm:text-xs">
-            <div className="flex items-center gap-2.5">
+          <div className="mb-1 shrink-0 flex flex-wrap items-center justify-between gap-x-2.5 gap-y-0.5 px-0.5 text-[10px] sm:text-xs">
+            <div className="flex items-center gap-2">
               <span className={`inline-flex items-center gap-1 font-semibold ${stealthInfo.color}`}>
                 <StealthIcon className="h-3.5 w-3.5" />
                 <span>{stealthInfo.label}</span>
@@ -1094,7 +1115,7 @@ export default function App() {
               <span className="text-[10px] sm:text-[11px] text-[#98a2b3] whitespace-nowrap">
                 {activeStage.goalKind === 'sycamore' ? 'Sicômoro' : `Fase ${hud.stageId}/12`}
               </span>
-              <div className="h-1.5 w-20 sm:w-28 overflow-hidden rounded-full bg-white/12">
+              <div className="h-1.5 w-16 sm:w-28 overflow-hidden rounded-full bg-white/12">
                 <div
                   className={`h-full transition-[width] duration-150 ${osTheme.progressFill}`}
                   style={{ width: `${hud.progressPct}%` }}
@@ -1107,9 +1128,9 @@ export default function App() {
           </div>
         )}
 
-        {/* 3:2 Recessed LCD Handheld Screen */}
+        {/* 3:2 Recessed LCD Handheld Screen (auto-constrained to fit 100dvh on portrait, landscape & desktop) */}
         <div
-          className={`relative w-full aspect-[3/2] overflow-hidden rounded-xl bg-[#0b0908] transition-colors duration-300 ${osTheme.bezelBorder}`}
+          className={`relative mx-auto w-full aspect-[3/2] max-h-full md:max-w-[calc((100dvh-148px)*1.5)] overflow-hidden rounded-xl bg-[#0b0908] transition-colors duration-300 ${osTheme.bezelBorder}`}
         >
           <canvas
             ref={canvasRef}
@@ -1177,33 +1198,33 @@ export default function App() {
             />
           )}
 
-          {/* ==================== 2. 12-STAGE SELECTOR (CONSOLE OS FOCUS GRID) ==================== */}
+          {/* ==================== 2. 12-STAGE SELECTOR (CLEAN GRID) ==================== */}
           {hud.mode === 'STAGE_SELECT' && (
             <div
-              className={`absolute inset-0 flex flex-col p-3 sm:p-4 overflow-y-auto backdrop-blur-md transition-colors duration-300 ${osTheme.overlayBg}`}
+              className={`scroll-region absolute inset-0 flex flex-col p-2.5 sm:p-4 backdrop-blur-md transition-colors duration-300 ${osTheme.overlayBg}`}
             >
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
-                <div>
+              <div className="flex shrink-0 items-center justify-between gap-2 pb-1.5 sm:pb-2 border-b border-white/10">
+                <div className="flex items-baseline gap-2 min-w-0">
                   <h2 className="font-display text-sm sm:text-base font-bold text-white">
-                    Jornada por Jericó · 12 Fases
+                    Fases
                   </h2>
-                  <p className="text-[10px] sm:text-xs text-[#9ca9bf]">
-                    {clearedCount}/12 concluídas ·{' '}
+                  <span className="text-[10px] sm:text-xs font-mono tabular-nums text-[#9ca9bf] truncate">
+                    {clearedCount}/12 ·{' '}
                     <span className="text-[#f2ca6b]">
-                      {medalTotals.earned}/{medalTotals.total} medalhas
+                      {medalTotals.earned}/{medalTotals.total}
                     </span>
-                  </p>
+                  </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => menuNavRef.current('back')}
-                  className={`border px-2.5 py-1 text-xs font-semibold text-white bg-white/8 hover:bg-white/16 whitespace-nowrap shrink-0 cursor-pointer ${osTheme.cardRadius} ${osTheme.cardBorder}`}
+                  className={`min-h-[36px] border px-3 py-1 text-xs font-semibold text-white bg-white/8 hover:bg-white/16 whitespace-nowrap shrink-0 cursor-pointer ${osTheme.cardRadius} ${osTheme.cardBorder}`}
                 >
-                  Voltar ({backGlyph})
+                  Voltar
                 </button>
               </div>
 
-              <div className="mt-2.5 grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
+              <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2 pb-1">
                 {STAGES.map((st, idx) => {
                   const rec = progress.stages[st.id];
                   const medals = getStageMedals(st, rec);
@@ -1214,7 +1235,7 @@ export default function App() {
                       type="button"
                       onMouseEnter={() => setStageFocus(idx)}
                       onClick={() => startStage(idx)}
-                      className={`flex flex-col items-start border p-2 text-left transition-all duration-150 cursor-pointer ${osTheme.cardRadius} ${
+                      className={`flex min-h-[48px] flex-col items-start justify-between border p-2 text-left transition-all duration-150 cursor-pointer ${osTheme.cardRadius} ${
                         isFocused
                           ? osTheme.focusCard
                           : `${osTheme.cardBorder} ${osTheme.cardBg} ${osTheme.cardHover}`
@@ -1222,7 +1243,7 @@ export default function App() {
                     >
                       <div className="flex w-full items-center justify-between gap-1">
                         <span className={`font-mono text-[10px] font-semibold ${osTheme.accentText}`}>
-                          Fase {String(st.id).padStart(2, '0')}
+                          {String(st.id).padStart(2, '0')}
                         </span>
                         {rec?.cleared ? (
                           <span className="inline-flex items-center gap-0.5 text-[10px] text-[#74dc9b]">
@@ -1230,49 +1251,64 @@ export default function App() {
                             <span>{rec.bestTime != null ? formatClock(rec.bestTime) : 'OK'}</span>
                           </span>
                         ) : (
-                          <span className="text-[9px] text-[#8d9cb4]">
-                            {st.id === 1 ? 'Intro' : st.id === 12 ? 'Final' : ''}
+                          <span className="inline-flex items-center gap-1 shrink-0">
+                            <span
+                              title="Furtivo: 0 alertas"
+                              aria-label="Medalha Furtivo"
+                              className={medals.stealth ? 'text-[#74dc9b]' : 'text-[#3a4354]'}
+                            >
+                              <EyeOff className="h-3 w-3" />
+                            </span>
+                            <span
+                              title="Colecionador: todas as moedas"
+                              aria-label="Medalha Colecionador"
+                              className={medals.collector ? 'text-[#f2ca6b]' : 'text-[#3a4354]'}
+                            >
+                              <Coins className="h-3 w-3" />
+                            </span>
+                            <span
+                              title={`Veloz: até ${formatClock(medals.parTime)}`}
+                              aria-label="Medalha Veloz"
+                              className={medals.speed ? 'text-[#6ec2f7]' : 'text-[#3a4354]'}
+                            >
+                              <Timer className="h-3 w-3" />
+                            </span>
                           </span>
                         )}
                       </div>
-                      <span className="mt-0.5 text-[11px] font-semibold text-white line-clamp-1">
-                        {st.title}
-                      </span>
-                      <div className="mt-1 flex w-full items-center justify-between gap-1">
-                        <span className="text-[9px] text-[#98a6bd] line-clamp-1">
-                          {st.subtitle}
+                      <div className="mt-0.5 flex w-full items-center justify-between gap-1">
+                        <span className="text-[11px] font-semibold text-white line-clamp-1">
+                          {st.title}
                         </span>
-                        <span className="inline-flex items-center gap-1 shrink-0">
-                          <span
-                            title="Medalha Furtivo: 0 alertas"
-                            className={medals.stealth ? 'text-[#74dc9b]' : 'text-[#3a4354]'}
-                          >
-                            <EyeOff className="h-3 w-3" />
+                        {rec?.cleared && (
+                          <span className="inline-flex items-center gap-1 shrink-0">
+                            <span
+                              title="Furtivo: 0 alertas"
+                              aria-label="Medalha Furtivo"
+                              className={medals.stealth ? 'text-[#74dc9b]' : 'text-[#3a4354]'}
+                            >
+                              <EyeOff className="h-3 w-3" />
+                            </span>
+                            <span
+                              title="Colecionador: todas as moedas"
+                              aria-label="Medalha Colecionador"
+                              className={medals.collector ? 'text-[#f2ca6b]' : 'text-[#3a4354]'}
+                            >
+                              <Coins className="h-3 w-3" />
+                            </span>
+                            <span
+                              title={`Veloz: até ${formatClock(medals.parTime)}`}
+                              aria-label="Medalha Veloz"
+                              className={medals.speed ? 'text-[#6ec2f7]' : 'text-[#3a4354]'}
+                            >
+                              <Timer className="h-3 w-3" />
+                            </span>
                           </span>
-                          <span
-                            title="Medalha Colecionador: todas as moedas"
-                            className={medals.collector ? 'text-[#f2ca6b]' : 'text-[#3a4354]'}
-                          >
-                            <Coins className="h-3 w-3" />
-                          </span>
-                          <span
-                            title={`Medalha Veloz: até ${formatClock(medals.parTime)}`}
-                            className={medals.speed ? 'text-[#6ec2f7]' : 'text-[#3a4354]'}
-                          >
-                            <Timer className="h-3 w-3" />
-                          </span>
-                        </span>
+                        )}
                       </div>
                     </button>
                   );
                 })}
-              </div>
-
-              <div className="mt-auto pt-2 flex items-center justify-between text-[9px] sm:text-[10px] text-[#9aa8c0]">
-                <span>▲▼◄► Escolher fase</span>
-                <span>
-                  {jumpGlyph} Jogar · {backGlyph} Voltar
-                </span>
               </div>
             </div>
           )}
@@ -1326,30 +1362,30 @@ export default function App() {
           {/* ==================== 5. STAGE CLEAR OVERLAY ==================== */}
           {hud.mode === 'STAGE_CLEAR' && (
             <div
-              className={`absolute inset-0 flex flex-col items-center justify-center p-4 text-center backdrop-blur-sm transition-colors duration-300 ${osTheme.overlayBg}`}
+              className={`scroll-region absolute inset-0 flex flex-col items-center justify-center p-2.5 sm:p-4 text-center backdrop-blur-sm transition-colors duration-300 ${osTheme.overlayBg}`}
             >
-              <p className="text-[11px] font-semibold uppercase tracking-widest text-[#74dc9b]">
+              <p className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-widest text-[#74dc9b]">
                 Fase {hud.stageId} Concluída
               </p>
-              <h2 className="mt-1 font-display text-xl sm:text-2xl font-bold text-white">
+              <h2 className="mt-0.5 font-display text-lg sm:text-2xl font-bold text-white">
                 {hud.stageTitle}
               </h2>
-              <p className="mt-1.5 max-w-md text-[11px] italic text-[#d8c4a4]">
+              <p className="mt-1 max-w-md text-[10px] sm:text-[11px] italic text-[#d8c4a4] line-clamp-2">
                 {hud.stageScripture}
               </p>
 
-              <div className="mt-3 flex items-center gap-4 text-[11px] font-mono tabular-nums text-[#dce5f5]">
-                <span>Tempo {formatClock(hud.elapsed)}</span>
+              <div className="mt-2 sm:mt-3 flex items-center gap-3 text-[10px] sm:text-[11px] font-mono tabular-nums text-[#dce5f5]">
+                <span>{formatClock(hud.elapsed)}</span>
                 <span className="text-white/20">·</span>
                 <span className="text-[#f2ca6b]">
-                  Moedas {hud.coins}/{hud.totalCoins}
+                  {hud.coins}/{hud.totalCoins} moedas
                 </span>
                 <span className="text-white/20">·</span>
-                <span>Alertas {hud.caughtCount}</span>
+                <span>{hud.caughtCount} alertas</span>
               </div>
 
               {/* 3 Performance Medals Strip */}
-              <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 text-[10px] font-semibold">
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5 text-[10px] font-semibold">
                 <span
                   className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 ${
                     currentRunMedals.stealth
@@ -1382,21 +1418,21 @@ export default function App() {
                 </span>
               </div>
 
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <div className="mt-3 sm:mt-4 flex flex-wrap items-center justify-center gap-2">
                 {hud.stageId < STAGES.length && (
                   <button
                     type="button"
                     onClick={() => startStage(hud.stageId)}
-                    className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-all ${osTheme.primaryBtnFocused}`}
+                    className={`inline-flex min-h-[42px] sm:min-h-[44px] items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-all ${osTheme.primaryBtnFocused}`}
                   >
-                    <span>Próxima Fase ({jumpGlyph})</span>
+                    <span>Próxima</span>
                     <ArrowRight className="h-3.5 w-3.5" />
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={restartCurrentStage}
-                  className={`inline-flex items-center gap-1.5 border bg-white/8 px-3.5 py-2 text-xs sm:text-sm font-medium text-white hover:bg-white/16 whitespace-nowrap shrink-0 cursor-pointer ${osTheme.cardRadius} ${osTheme.cardBorder}`}
+                  className={`inline-flex min-h-[42px] sm:min-h-[44px] items-center gap-1.5 border bg-white/8 px-3.5 py-2 text-xs sm:text-sm font-medium text-white hover:bg-white/16 whitespace-nowrap shrink-0 cursor-pointer ${osTheme.cardRadius} ${osTheme.cardBorder}`}
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   <span>Repetir</span>
@@ -1407,9 +1443,9 @@ export default function App() {
 
           {/* ==================== 6. STAGE 12 BIBLICAL CUTSCENE ==================== */}
           {hud.mode === 'STORY' && (
-            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0b0e16] via-[#0b0e16]/95 to-transparent px-3 pb-3 pt-8">
+            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0b0e16] via-[#0b0e16]/95 to-transparent px-2.5 pb-2.5 pt-6 sm:px-3 sm:pb-3 sm:pt-8">
               <div
-                className={`mx-auto max-w-lg border border-[#5a432b] bg-[#16110c]/95 p-3 ${osTheme.cardRadius}`}
+                className={`mx-auto max-w-lg border border-[#5a432b] bg-[#16110c]/95 p-2.5 sm:p-3 ${osTheme.cardRadius}`}
               >
                 <div className="flex items-center justify-between gap-2 text-[11px] text-[#e8b24f]">
                   <span className="inline-flex items-center gap-1.5 font-semibold">
@@ -1420,19 +1456,17 @@ export default function App() {
                     {hud.storyIndex + 1}/{JESUS_ENCOUNTER_PAGES.length}
                   </span>
                 </div>
-                <p className="mt-1.5 text-[11px] sm:text-xs leading-relaxed text-[#f5ebd9]">
+                <p className="mt-1 text-[11px] sm:text-xs leading-relaxed text-[#f5ebd9]">
                   {hud.storyText}
                 </p>
-                <div className="mt-2.5 flex justify-end">
+                <div className="mt-2 flex justify-end">
                   <button
                     type="button"
                     onClick={handleAdvanceStory}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-all ${osTheme.primaryBtnFocused}`}
+                    className={`inline-flex min-h-[38px] items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-all ${osTheme.primaryBtnFocused}`}
                   >
                     <span>
-                      {hud.storyIndex + 1 < JESUS_ENCOUNTER_PAGES.length
-                        ? `Continuar (${jumpGlyph})`
-                        : 'Concluir Encontro'}
+                      {hud.storyIndex + 1 < JESUS_ENCOUNTER_PAGES.length ? 'Continuar' : 'Concluir'}
                     </span>
                     <ArrowRight className="h-3.5 w-3.5" />
                   </button>
@@ -1444,39 +1478,36 @@ export default function App() {
           {/* ==================== 7. FINAL VICTORY OVERLAY ==================== */}
           {hud.mode === 'VICTORY' && (
             <div
-              className={`absolute inset-0 flex flex-col items-center justify-center p-4 text-center backdrop-blur-sm transition-colors duration-300 ${osTheme.overlayBg}`}
+              className={`scroll-region absolute inset-0 flex flex-col items-center justify-center p-3 sm:p-4 text-center backdrop-blur-sm transition-colors duration-300 ${osTheme.overlayBg}`}
             >
-              <p className="text-[11px] font-semibold uppercase tracking-widest text-[#e8b24f]">
+              <p className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-widest text-[#e8b24f]">
                 Lucas 19:9–10
               </p>
-              <h2 className="mt-1 font-display text-xl sm:text-2xl font-bold text-white">
+              <h2 className="mt-1 font-display text-lg sm:text-2xl font-bold text-white">
                 “Hoje houve salvação nesta casa”
               </h2>
-              <p className="mt-2 max-w-md text-[11px] sm:text-xs leading-relaxed text-[#d3dce9]">
-                Zaqueu atravessou Jericó, subiu no sicômoro e foi chamado pelo nome por Jesus.
-              </p>
               <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-md border border-[#e8b24f]/40 bg-[#22190f] px-3 py-1 text-[11px] font-semibold text-[#f5cf72]">
                 <Trophy className="h-3.5 w-3.5" />
                 <span>
-                  {medalTotals.earned}/{medalTotals.total} medalhas conquistadas em Jericó
+                  {medalTotals.earned}/{medalTotals.total} medalhas
                 </span>
               </div>
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <div className="mt-3 sm:mt-4 flex flex-wrap items-center justify-center gap-2">
                 <button
                   type="button"
                   onClick={() => startStage(0)}
-                  className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-all ${osTheme.primaryBtnFocused}`}
+                  className={`inline-flex min-h-[42px] sm:min-h-[44px] items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-all ${osTheme.primaryBtnFocused}`}
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
-                  <span>Jogar Novamente</span>
+                  <span>Rejogar</span>
                 </button>
                 <button
                   type="button"
                   onClick={openStageSelect}
-                  className={`inline-flex items-center gap-1.5 border bg-white/8 px-3.5 py-2 text-xs sm:text-sm font-medium text-white hover:bg-white/16 whitespace-nowrap shrink-0 cursor-pointer ${osTheme.cardRadius} ${osTheme.cardBorder}`}
+                  className={`inline-flex min-h-[42px] sm:min-h-[44px] items-center gap-1.5 border bg-white/8 px-3.5 py-2 text-xs sm:text-sm font-medium text-white hover:bg-white/16 whitespace-nowrap shrink-0 cursor-pointer ${osTheme.cardRadius} ${osTheme.cardBorder}`}
                 >
                   <Grid className={`h-3.5 w-3.5 ${osTheme.accentText}`} />
-                  <span>Todas as 12 Fases</span>
+                  <span>Fases</span>
                 </button>
               </div>
             </div>

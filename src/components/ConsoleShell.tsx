@@ -794,7 +794,7 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
 
     if (theme === 'playstation') {
       return (
-        <div className="mt-3 flex items-center justify-center gap-6">
+        <div className="mt-2 shrink-0 flex items-center justify-center gap-6">
           <button
             type="button"
             {...bindSystem('select', onSelectPress)}
@@ -860,7 +860,7 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
 
     if (theme === 'xbox') {
       return (
-        <div className="mt-3 flex items-center justify-center gap-5">
+        <div className="mt-2 shrink-0 flex items-center justify-center gap-5">
           <div className="rounded-full bg-[#050706] p-[3px] shadow-[inset_0_2px_5px_rgba(0,0,0,0.95),0_1px_0_rgba(255,255,255,0.14)]">
             <button
               type="button"
@@ -914,7 +914,7 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
 
     // Nintendo Switch: Minus (-), Center Restart Circle, Plus (+)
     return (
-      <div className="mt-3 flex items-center justify-center gap-5">
+      <div className="mt-2 shrink-0 flex items-center justify-center gap-5">
         <div className="rounded-xl bg-[#07090d] p-[3px] shadow-[inset_0_2px_5px_rgba(0,0,0,0.95),0_1px_0_rgba(255,255,255,0.14)]">
           <button
             type="button"
@@ -973,15 +973,15 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
 
   return (
     <div
-      className={`min-h-screen w-full ${osTheme.pageBg} text-[#eceef2] flex flex-col items-center justify-center p-1.5 sm:p-3 lg:p-5 select-none transition-colors duration-300`}
+      className={`h-[100dvh] w-full overflow-hidden touch-none ${osTheme.pageBg} text-[#eceef2] flex flex-col items-center justify-center p-1 sm:p-2.5 lg:p-4 select-none transition-colors duration-300`}
     >
       {/* Handheld Console Chassis with Crisp Beveled Light/Shadow Outer Lines */}
       <div
-        className={`relative w-full max-w-[1160px] ${osTheme.shellRadius} ${osTheme.chassisBorder} ${osTheme.shellBg} overflow-hidden transition-all duration-300`}
+        className={`relative flex flex-col w-full max-w-[1160px] h-full md:h-auto md:max-h-full ${osTheme.shellRadius} ${osTheme.chassisBorder} ${osTheme.shellBg} overflow-hidden transition-all duration-300`}
       >
         {/* Top Console Status Bar */}
         <div
-          className={`flex items-center justify-between gap-2 px-4 py-2 sm:px-6 transition-colors duration-300 ${osTheme.topBarBg}`}
+          className={`shrink-0 flex items-center justify-between gap-2 px-3 py-1.5 sm:px-6 sm:py-2 transition-colors duration-300 ${osTheme.topBarBg}`}
         >
           <div className="flex items-center gap-2 min-w-0">
             <Gamepad2 className={`h-4 w-4 shrink-0 ${osTheme.accentText}`} />
@@ -999,16 +999,16 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
         </div>
 
         {/* Main Handheld Body: Left Grip | Center Screen | Right Grip */}
-        <div className="grid grid-cols-1 lg:grid-cols-[198px_minmax(0,1fr)_198px] xl:grid-cols-[224px_minmax(0,1fr)_224px] items-stretch">
+        <div className="flex-1 min-h-0 flex flex-col md:grid md:grid-cols-[176px_minmax(0,1fr)_176px] lg:grid-cols-[198px_minmax(0,1fr)_198px] xl:grid-cols-[224px_minmax(0,1fr)_224px] items-stretch">
           {/* ==================== LEFT GRIP (Desktop / Landscape) ==================== */}
           <div
-            className={`relative hidden lg:flex flex-col items-center justify-between ${
+            className={`relative hidden md:flex flex-col items-center justify-between ${
               theme === 'nintendo'
                 ? 'border-r-[3px] border-[#06080c]'
                 : theme === 'playstation'
                 ? 'border-r-2 border-[#3b82f6]/75'
                 : 'border-r-2 border-[#3c4d41]'
-            } ${osTheme.leftWingBg} px-4 py-5 transition-colors duration-300`}
+            } ${osTheme.leftWingBg} px-2.5 py-3 lg:px-4 lg:py-5 transition-colors duration-300`}
           >
             {/* PS5 DualSense Luminous Blue Vertical LED Seam */}
             {theme === 'playstation' && (
@@ -1057,21 +1057,23 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
 
           {/* ==================== CENTER SCREEN BEZEL ==================== */}
           <div
-            className={`flex flex-col items-center justify-between ${osTheme.centerBezelBg} px-2.5 py-2.5 sm:px-5 sm:py-4 transition-colors duration-300`}
+            className={`flex-1 min-h-0 flex flex-col items-center justify-center md:justify-between ${osTheme.centerBezelBg} px-2 py-1.5 sm:px-4 sm:py-3 transition-colors duration-300`}
           >
-            <div className="w-full max-w-[740px]">{children}</div>
+            <div className="w-full max-w-[740px] flex-1 min-h-0 flex flex-col justify-center">
+              {children}
+            </div>
             {renderSystemButtons()}
           </div>
 
           {/* ==================== RIGHT GRIP (Desktop / Landscape) ==================== */}
           <div
-            className={`relative hidden lg:flex flex-col items-center justify-between ${
+            className={`relative hidden md:flex flex-col items-center justify-between ${
               theme === 'nintendo'
                 ? 'border-l-[3px] border-[#06080c]'
                 : theme === 'playstation'
                 ? 'border-l-2 border-[#3b82f6]/75'
                 : 'border-l-2 border-[#3c4d41]'
-            } ${osTheme.rightWingBg} px-4 py-5 transition-colors duration-300`}
+            } ${osTheme.rightWingBg} px-2.5 py-3 lg:px-4 lg:py-5 transition-colors duration-300`}
           >
             {/* PS5 DualSense Luminous Blue Vertical LED Seam */}
             {theme === 'playstation' && (
@@ -1137,13 +1139,13 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
 
           {/* ==================== COMPACT BOTTOM GAMEPAD (Mobile / Tablet Portrait) ==================== */}
           <div
-            className={`relative lg:hidden border-t-2 ${
+            className={`relative shrink-0 md:hidden border-t-2 ${
               theme === 'playstation'
                 ? 'border-[#3b82f6]/70'
                 : theme === 'xbox'
                 ? 'border-[#3c4d41]'
                 : 'border-[#06080c]'
-            } ${osTheme.mobileWingBg} px-3 py-3 sm:px-6 transition-colors duration-300`}
+            } ${osTheme.mobileWingBg} px-3 py-2 sm:px-6 sm:py-3 transition-colors duration-300`}
           >
             {theme === 'playstation' && (
               <div
@@ -1152,7 +1154,7 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
               />
             )}
 
-            <div className="mb-3 flex items-center justify-between gap-4">
+            <div className="mb-2 sm:mb-3 flex items-center justify-between gap-4">
               {renderShoulderButton('left', true)}
               {renderShoulderButton('right', true)}
             </div>
