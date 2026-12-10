@@ -244,6 +244,7 @@ interface ConsoleShellProps {
   dashReady: boolean;
   reduceMotion?: boolean;
   pressedButtons?: PressedButtonsState;
+  isGamepadConnected?: boolean;
   onJumpDown: () => void;
   onJumpUp: () => void;
   onHidePress: () => void;
@@ -279,6 +280,7 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
   onRestartPress,
   onNavDir,
   onBackPress,
+  isGamepadConnected = false,
   children,
 }) => {
   const spec = CONSOLE_THEMES[theme];
@@ -993,57 +995,59 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
         </div>
 
         {/* Main Handheld Body: Left Grip | Center Screen | Right Grip */}
-        <div className="flex-1 min-h-0 flex flex-col md:grid md:grid-cols-[176px_minmax(0,1fr)_176px] lg:grid-cols-[198px_minmax(0,1fr)_198px] xl:grid-cols-[224px_minmax(0,1fr)_224px] items-stretch">
+        <div className={`flex-1 min-h-0 flex flex-col ${isGamepadConnected ? 'grid-cols-1' : 'md:grid md:grid-cols-[176px_minmax(0,1fr)_176px] lg:grid-cols-[198px_minmax(0,1fr)_198px] xl:grid-cols-[224px_minmax(0,1fr)_224px]'} items-stretch`}>
           {/* ==================== LEFT GRIP (Desktop / Landscape) ==================== */}
-          <div
-            className={`relative hidden md:flex flex-col items-center justify-between ${
-              theme === 'nintendo'
-                ? 'border-r-[3px] border-[#06080c]'
-                : theme === 'playstation'
-                ? 'border-r-2 border-[#3b82f6]/75'
-                : 'border-r-2 border-[#3c4d41]'
-            } ${osTheme.leftWingBg} px-2.5 py-3 lg:px-4 lg:py-5 transition-colors duration-300`}
-          >
-            {/* PS5 DualSense Luminous Blue Vertical LED Seam */}
-            {theme === 'playstation' && (
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute top-7 bottom-7 right-0 w-[3px] rounded-full bg-gradient-to-b from-transparent via-[#49a3ff] to-transparent shadow-[0_0_14px_rgba(59,153,255,0.95)]"
-              />
-            )}
-
-            {renderShoulderButton('left', false)}
-
-            <div className="flex flex-col items-center gap-4 my-auto">
-              {theme === 'nintendo' && (
-                <div className="flex w-full items-center justify-end pr-1" aria-hidden="true">
-                  <span className="h-1.5 w-4 rounded-full bg-[#12161c]/90 shadow-[inset_0_1px_2px_rgba(0,0,0,0.8),0_1px_0_rgba(180,244,255,0.45)]" />
-                </div>
-              )}
-
-              {renderDPad(false)}
-
-              {theme === 'nintendo' && (
-                <div className="flex w-full justify-end pr-2" aria-hidden="true">
-                  <div className="h-4 w-4 rounded-[3px] bg-[#16191f]/90 border border-black/60 shadow-[inset_0_1px_2px_rgba(0,0,0,0.85),0_1px_0_rgba(180,244,255,0.4)]" />
-                </div>
-              )}
+          {!isGamepadConnected && (
+            <div
+              className={`relative hidden md:flex flex-col items-center justify-between ${
+                theme === 'nintendo'
+                  ? 'border-r-[3px] border-[#06080c]'
+                  : theme === 'playstation'
+                  ? 'border-r-2 border-[#3b82f6]/75'
+                  : 'border-r-2 border-[#3c4d41]'
+              } ${osTheme.leftWingBg} px-2.5 py-3 lg:px-4 lg:py-5 transition-colors duration-300`}
+            >
+              {/* PS5 DualSense Luminous Blue Vertical LED Seam */}
               {theme === 'playstation' && (
                 <div
-                  className="h-1.5 w-11 rounded-full bg-[#aebed8] shadow-[inset_0_1px_2px_rgba(15,25,50,0.4),0_1px_0_rgba(255,255,255,0.95)]"
                   aria-hidden="true"
+                  className="pointer-events-none absolute top-7 bottom-7 right-0 w-[3px] rounded-full bg-gradient-to-b from-transparent via-[#49a3ff] to-transparent shadow-[0_0_14px_rgba(59,153,255,0.95)]"
                 />
               )}
-              {theme === 'xbox' && (
-                <div
-                  className="h-1.5 w-11 rounded-full bg-[#243d2b] border border-[#4ce670]/45 shadow-inner"
-                  aria-hidden="true"
-                />
-              )}
-            </div>
 
-            <div className="h-3" aria-hidden="true" />
-          </div>
+              {renderShoulderButton('left', false)}
+
+              <div className="flex flex-col items-center gap-4 my-auto">
+                {theme === 'nintendo' && (
+                  <div className="flex w-full items-center justify-end pr-1" aria-hidden="true">
+                    <span className="h-1.5 w-4 rounded-full bg-[#12161c]/90 shadow-[inset_0_1px_2px_rgba(0,0,0,0.8),0_1px_0_rgba(180,244,255,0.45)]" />
+                  </div>
+                )}
+
+                {renderDPad(false)}
+
+                {theme === 'nintendo' && (
+                  <div className="flex w-full justify-end pr-2" aria-hidden="true">
+                    <div className="h-4 w-4 rounded-[3px] bg-[#16191f]/90 border border-black/60 shadow-[inset_0_1px_2px_rgba(0,0,0,0.85),0_1px_0_rgba(180,244,255,0.4)]" />
+                  </div>
+                )}
+                {theme === 'playstation' && (
+                  <div
+                    className="h-1.5 w-11 rounded-full bg-[#aebed8] shadow-[inset_0_1px_2px_rgba(15,25,50,0.4),0_1px_0_rgba(255,255,255,0.95)]"
+                    aria-hidden="true"
+                  />
+                )}
+                {theme === 'xbox' && (
+                  <div
+                    className="h-1.5 w-11 rounded-full bg-[#243d2b] border border-[#4ce670]/45 shadow-inner"
+                    aria-hidden="true"
+                  />
+                )}
+              </div>
+
+              <div className="h-3" aria-hidden="true" />
+            </div>
+          )}
 
           {/* ==================== CENTER SCREEN BEZEL ==================== */}
           <div
@@ -1056,115 +1060,119 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
           </div>
 
           {/* ==================== RIGHT GRIP (Desktop / Landscape) ==================== */}
-          <div
-            className={`relative hidden md:flex flex-col items-center justify-between ${
-              theme === 'nintendo'
-                ? 'border-l-[3px] border-[#06080c]'
-                : theme === 'playstation'
-                ? 'border-l-2 border-[#3b82f6]/75'
-                : 'border-l-2 border-[#3c4d41]'
-            } ${osTheme.rightWingBg} px-2.5 py-3 lg:px-4 lg:py-5 transition-colors duration-300`}
-          >
-            {/* PS5 DualSense Luminous Blue Vertical LED Seam */}
-            {theme === 'playstation' && (
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute top-7 bottom-7 left-0 w-[3px] rounded-full bg-gradient-to-b from-transparent via-[#49a3ff] to-transparent shadow-[0_0_14px_rgba(59,153,255,0.95)]"
-              />
-            )}
-
-            {renderShoulderButton('right', false)}
-
-            <div className="flex flex-col items-center gap-4 my-auto">
-              {theme === 'nintendo' ? (
-                <div className="flex w-full items-center justify-start pl-1" aria-hidden="true">
-                  <Plus className="h-4 w-4 text-[#12161c]/90 stroke-[3] drop-shadow-[0_1px_0_rgba(255,205,205,0.45)]" />
-                </div>
-              ) : (
-                <div
-                  className={`flex flex-col gap-1 ${theme === 'playstation' ? 'opacity-35' : 'opacity-50'}`}
-                  aria-hidden="true"
-                >
-                  <div className={`h-1 w-10 -rotate-12 rounded-full ${theme === 'playstation' ? 'bg-[#33415c] shadow-[0_1px_0_rgba(255,255,255,0.9)]' : 'bg-black shadow-[0_1px_0_rgba(255,255,255,0.12)]'}`} />
-                  <div className={`h-1 w-10 -rotate-12 rounded-full ${theme === 'playstation' ? 'bg-[#33415c] shadow-[0_1px_0_rgba(255,255,255,0.9)]' : 'bg-black shadow-[0_1px_0_rgba(255,255,255,0.12)]'}`} />
-                  <div className={`h-1 w-10 -rotate-12 rounded-full ${theme === 'playstation' ? 'bg-[#33415c] shadow-[0_1px_0_rgba(255,255,255,0.9)]' : 'bg-black shadow-[0_1px_0_rgba(255,255,255,0.12)]'}`} />
-                </div>
-              )}
-
-              <div className="grid grid-cols-3 grid-rows-3 place-items-center gap-0.5">
-                <div />
-                {renderFaceButton(topBtn, false)}
-                <div />
-
-                {renderFaceButton(leftBtn, false)}
-                <div className="h-2.5 w-2.5" />
-                {renderFaceButton(rightBtn, false)}
-
-                <div />
-                {renderFaceButton(bottomBtn, false)}
-                <div />
-              </div>
-
-              {theme === 'nintendo' && (
-                <div className="flex w-full justify-start pl-2" aria-hidden="true">
-                  <div className="h-4 w-4 rounded-full bg-[#16191f]/90 border-2 border-[#4d5563] shadow-[inset_0_1px_2px_rgba(0,0,0,0.85),0_1px_0_rgba(255,205,205,0.4)]" />
-                </div>
-              )}
+          {!isGamepadConnected && (
+            <div
+              className={`relative hidden md:flex flex-col items-center justify-between ${
+                theme === 'nintendo'
+                  ? 'border-l-[3px] border-[#06080c]'
+                  : theme === 'playstation'
+                  ? 'border-l-2 border-[#3b82f6]/75'
+                  : 'border-l-2 border-[#3c4d41]'
+              } ${osTheme.rightWingBg} px-2.5 py-3 lg:px-4 lg:py-5 transition-colors duration-300`}
+            >
+              {/* PS5 DualSense Luminous Blue Vertical LED Seam */}
               {theme === 'playstation' && (
                 <div
-                  className="h-1.5 w-11 rounded-full bg-[#aebed8] shadow-[inset_0_1px_2px_rgba(15,25,50,0.4),0_1px_0_rgba(255,255,255,0.95)]"
                   aria-hidden="true"
+                  className="pointer-events-none absolute top-7 bottom-7 left-0 w-[3px] rounded-full bg-gradient-to-b from-transparent via-[#49a3ff] to-transparent shadow-[0_0_14px_rgba(59,153,255,0.95)]"
                 />
               )}
-              {theme === 'xbox' && (
-                <div
-                  className="h-1.5 w-11 rounded-full bg-[#243d2b] border border-[#4ce670]/45 shadow-inner"
-                  aria-hidden="true"
-                />
-              )}
-            </div>
 
-            <div className="h-3" aria-hidden="true" />
-          </div>
+              {renderShoulderButton('right', false)}
+
+              <div className="flex flex-col items-center gap-4 my-auto">
+                {theme === 'nintendo' ? (
+                  <div className="flex w-full items-center justify-start pl-1" aria-hidden="true">
+                    <Plus className="h-4 w-4 text-[#12161c]/90 stroke-[3] drop-shadow-[0_1px_0_rgba(255,205,205,0.45)]" />
+                  </div>
+                ) : (
+                  <div
+                    className={`flex flex-col gap-1 ${theme === 'playstation' ? 'opacity-35' : 'opacity-50'}`}
+                    aria-hidden="true"
+                  >
+                    <div className={`h-1 w-10 -rotate-12 rounded-full ${theme === 'playstation' ? 'bg-[#33415c] shadow-[0_1px_0_rgba(255,255,255,0.9)]' : 'bg-black shadow-[0_1px_0_rgba(255,255,255,0.12)]'}`} />
+                    <div className={`h-1 w-10 -rotate-12 rounded-full ${theme === 'playstation' ? 'bg-[#33415c] shadow-[0_1px_0_rgba(255,255,255,0.9)]' : 'bg-black shadow-[0_1px_0_rgba(255,255,255,0.12)]'}`} />
+                    <div className={`h-1 w-10 -rotate-12 rounded-full ${theme === 'playstation' ? 'bg-[#33415c] shadow-[0_1px_0_rgba(255,255,255,0.9)]' : 'bg-black shadow-[0_1px_0_rgba(255,255,255,0.12)]'}`} />
+                  </div>
+                )}
+
+                <div className="grid grid-cols-3 grid-rows-3 place-items-center gap-0.5">
+                  <div />
+                  {renderFaceButton(topBtn, false)}
+                  <div />
+
+                  {renderFaceButton(leftBtn, false)}
+                  <div className="h-2.5 w-2.5" />
+                  {renderFaceButton(rightBtn, false)}
+
+                  <div />
+                  {renderFaceButton(bottomBtn, false)}
+                  <div />
+                </div>
+
+                {theme === 'nintendo' && (
+                  <div className="flex w-full justify-start pl-2" aria-hidden="true">
+                    <div className="h-4 w-4 rounded-full bg-[#16191f]/90 border-2 border-[#4d5563] shadow-[inset_0_1px_2px_rgba(0,0,0,0.85),0_1px_0_rgba(255,205,205,0.4)]" />
+                  </div>
+                )}
+                {theme === 'playstation' && (
+                  <div
+                    className="h-1.5 w-11 rounded-full bg-[#aebed8] shadow-[inset_0_1px_2px_rgba(15,25,50,0.4),0_1px_0_rgba(255,255,255,0.95)]"
+                    aria-hidden="true"
+                  />
+                )}
+                {theme === 'xbox' && (
+                  <div
+                    className="h-1.5 w-11 rounded-full bg-[#243d2b] border border-[#4ce670]/45 shadow-inner"
+                    aria-hidden="true"
+                  />
+                )}
+              </div>
+
+              <div className="h-3" aria-hidden="true" />
+            </div>
+          )}
 
           {/* ==================== COMPACT BOTTOM GAMEPAD (Mobile / Tablet Portrait) ==================== */}
-          <div
-            className={`relative shrink-0 md:hidden border-t-2 ${
-              theme === 'playstation'
-                ? 'border-[#3b82f6]/70'
-                : theme === 'xbox'
-                ? 'border-[#3c4d41]'
-                : 'border-[#06080c]'
-            } ${osTheme.mobileWingBg} px-3 py-2 sm:px-6 sm:py-3 transition-colors duration-300`}
-          >
-            {theme === 'playstation' && (
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute top-0 left-10 right-10 h-[2px] bg-gradient-to-r from-transparent via-[#49a3ff] to-transparent shadow-[0_0_10px_rgba(59,153,255,0.9)]"
-              />
-            )}
+          {!isGamepadConnected && (
+            <div
+              className={`relative shrink-0 md:hidden border-t-2 ${
+                theme === 'playstation'
+                  ? 'border-[#3b82f6]/70'
+                  : theme === 'xbox'
+                  ? 'border-[#3c4d41]'
+                  : 'border-[#06080c]'
+              } ${osTheme.mobileWingBg} px-3 py-2 sm:px-6 sm:py-3 transition-colors duration-300`}
+            >
+              {theme === 'playstation' && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-0 left-10 right-10 h-[2px] bg-gradient-to-r from-transparent via-[#49a3ff] to-transparent shadow-[0_0_10px_rgba(59,153,255,0.9)]"
+                />
+              )}
 
-            <div className="mb-2 sm:mb-3 flex items-center justify-between gap-4">
-              {renderShoulderButton('left', true)}
-              {renderShoulderButton('right', true)}
-            </div>
+              <div className="mb-2 sm:mb-3 flex items-center justify-between gap-4">
+                {renderShoulderButton('left', true)}
+                {renderShoulderButton('right', true)}
+              </div>
 
-            <div className="flex items-center justify-between gap-2">
-              {renderDPad(true)}
+              <div className="flex items-center justify-between gap-2">
+                {renderDPad(true)}
 
-              <div className="grid grid-cols-3 grid-rows-3 place-items-center gap-0.5">
-                <div />
-                {renderFaceButton(topBtn, true)}
-                <div />
-                {renderFaceButton(leftBtn, true)}
-                <div className="h-2 w-2" />
-                {renderFaceButton(rightBtn, true)}
-                <div />
-                {renderFaceButton(bottomBtn, true)}
-                <div />
+                <div className="grid grid-cols-3 grid-rows-3 place-items-center gap-0.5">
+                  <div />
+                  {renderFaceButton(topBtn, true)}
+                  <div />
+                  {renderFaceButton(leftBtn, true)}
+                  <div className="h-2 w-2" />
+                  {renderFaceButton(rightBtn, true)}
+                  <div />
+                  {renderFaceButton(bottomBtn, true)}
+                  <div />
+                </div>
               </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
     </div>

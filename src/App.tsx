@@ -749,6 +749,22 @@ export default function App() {
     };
   }, []);
 
+  // Fullscreen on start (upon first user interaction)
+  useEffect(() => {
+    const tryFullscreen = () => {
+      if (typeof document === 'undefined') return;
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      }
+    };
+    window.addEventListener('pointerdown', tryFullscreen, { once: true });
+    window.addEventListener('keydown', tryFullscreen, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', tryFullscreen);
+      window.removeEventListener('keydown', tryFullscreen);
+    };
+  }, []);
+
   // Auto-scroll focused stage card into view when navigating Stage Select with Gamepad / D-Pad / Keyboard
   useEffect(() => {
     if (hud.mode !== 'STAGE_SELECT') return;
@@ -1138,6 +1154,7 @@ export default function App() {
         dashReady={hud.dashReady}
         reduceMotion={settings.reduceMotion}
         pressedButtons={pressedButtons}
+        isGamepadConnected={Boolean(gamepadName)}
         onJumpDown={handlePrimaryJumpDown}
         onJumpUp={handlePrimaryJumpUp}
         onHidePress={handleHidePress}
@@ -1506,7 +1523,7 @@ export default function App() {
 
           {/* ==================== 6. STAGE 12 BIBLICAL CUTSCENE ==================== */}
           {hud.mode === 'STORY' && (
-            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0b0e16] via-[#0b0e16]/95 to-transparent px-2.5 pb-2.5 pt-6 sm:px-3 sm:pb-3 sm:pt-8">
+            <div className="absolute inset-x-0 top-0 bg-gradient-to-b from-[#0b0e16] via-[#0b0e16]/95 to-transparent px-2.5 pt-2.5 pb-6 sm:px-3 sm:pt-3 sm:pb-8">
               <div
                 className={`mx-auto max-w-lg border border-[#5a432b] bg-[#16110c]/95 p-2.5 sm:p-3 ${osTheme.cardRadius}`}
               >
