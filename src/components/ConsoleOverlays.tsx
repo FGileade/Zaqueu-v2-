@@ -22,6 +22,7 @@ import { CONSOLE_OS_THEMES } from '../game/consoleTheme';
 import type { DifficultyMode, PlayerSettings, ScreenFilterMode } from '../game/settings';
 import type { GamepadTheme, HudSnapshot } from '../game/types';
 import type { UpdateStatus } from '../hooks/useAppUpdater';
+import { BuildInfo } from './BuildInfo';
 import { CONSOLE_THEMES } from './ConsoleShell';
 import { ControllerTraceIcon } from './ControllerTraceIcon';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -972,6 +973,8 @@ export const PS5SettingsMenu: React.FC<PS5SettingsMenuProps> = ({
                 <RefreshCw className={`h-4 w-4 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
                 <span>Procurar Atualizações</span>
               </button>
+
+              <BuildInfo />
 
               {updateMessage && (
                 <div

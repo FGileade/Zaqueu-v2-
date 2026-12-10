@@ -6,14 +6,13 @@ const PLATAFORMA = 'https://gileadegames.vercel.app';
 const GAME = 'zaqueu';
 
 // Configuração web pública do Firebase (não é segredo).
-const auth = getAuth(
-  initializeApp({
-    apiKey: 'AIzaSyC6SMspgxrR9dgH0JjctdH0NDLzb0Ig-Ig',
-    authDomain: 'gileadegameshub.firebaseapp.com',
-    projectId: 'gileadegameshub',
-    appId: '1:1046949586668:web:a448c78d2cfaaadaa9a7c9',
-  }),
-);
+export const app = initializeApp({
+  apiKey: 'AIzaSyC6SMspgxrR9dgH0JjctdH0NDLzb0Ig-Ig',
+  authDomain: 'gileadegameshub.firebaseapp.com',
+  projectId: 'gileadegameshub',
+  appId: '1:1046949586668:web:a448c78d2cfaaadaa9a7c9',
+});
+export const auth = getAuth(app);
 
 const base64url = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
