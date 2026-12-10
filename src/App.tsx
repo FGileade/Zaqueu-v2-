@@ -219,6 +219,12 @@ export default function App() {
     setProgress(loadProgress());
   }, []);
 
+  // Progresso trazido da nuvem
+  useEffect(() => {
+    window.addEventListener('zaqueu:progress', refreshProgress);
+    return () => window.removeEventListener('zaqueu:progress', refreshProgress);
+  }, [refreshProgress]);
+
   // Keep Audio engine & Simulation runtime synced with PlayerSettings
   useEffect(() => {
     savePlayerSettings(settings);

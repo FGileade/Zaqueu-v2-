@@ -1058,6 +1058,7 @@ export function saveStageClear(
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      window.dispatchEvent(new Event('zaqueu:save'));
     } catch {
       // Ignore storage quota errors
     }

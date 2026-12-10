@@ -89,6 +89,7 @@ export function resetSavedProgress(): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.removeItem(PROGRESS_STORAGE_KEY);
+    window.dispatchEvent(new Event('zaqueu:reset'));
   } catch {
     // Ignore storage errors
   }
