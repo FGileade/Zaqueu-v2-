@@ -23,4 +23,4 @@
 - Chaves do localStorage com prefixo `zaqueu_`.
 - Dependência `firebase`, `LICENSE`, `LICENCA.md`, `CREDITS.md`.
 
-- [ ] 12/12/2026, branch `feat/abertura-gileade` (PR aberto, não juntado): vídeo de abertura Gileade Games, uma vez por sessão, mudo, toque ou tecla pula.
+- [ ] 12/12/2026, branch `feat/abertura-gileade` (PR aberto, não juntado): vídeo de abertura Gileade Games, uma vez por sessão, tela "Toque para começar" e vídeo com som, toque ou tecla pula.
