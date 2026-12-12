@@ -22,3 +22,5 @@
 - Data e código do build: `__BUILD_TIME__` e `__BUILD_SHA__` no `vite.config.ts`, `src/build-info.d.ts`, `src/components/BuildInfo.tsx`.
 - Chaves do localStorage com prefixo `zaqueu_`.
 - Dependência `firebase`, `LICENSE`, `LICENCA.md`, `CREDITS.md`.
+
+- [ ] 12/12/2026, branch `feat/abertura-gileade` (PR aberto, não juntado): vídeo de abertura Gileade Games, uma vez por sessão, tela "Toque para começar" e vídeo com som, toque ou tecla pula.
