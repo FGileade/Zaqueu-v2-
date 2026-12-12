@@ -24,4 +24,5 @@
 - Dependência `firebase`, `LICENSE`, `LICENCA.md`, `CREDITS.md`.
 
 - [ ] 12/12/2026, branch `feat/abertura-gileade` (juntado e publicado em 12/12/2026): vídeo de abertura Gileade Games, uma vez por sessão, tela "Toque para começar" e vídeo com som, toque ou tecla pula.
-- [ ] 12/12/2026, branch `feat/abertura-video-v2` (PR aberto, não juntado): troca o vídeo da abertura pelo novo (vertical, 3,7 s).
+- [ ] 12/12/2026, branch `feat/abertura-video-v2` (juntado e publicado em 12/12/2026): troca o vídeo da abertura pelo novo (vertical, 3,7 s).
+- [ ] 12/12/2026, branch `feat/abertura-sem-som` (PR aberto, não juntado): abertura sem som, sem a tela "Toque para começar"; começa sozinha e um toque pula.
