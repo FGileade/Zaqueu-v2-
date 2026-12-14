@@ -26,3 +26,7 @@
 - [ ] 12/12/2026, branch `feat/abertura-gileade` (juntado e publicado em 12/12/2026): vídeo de abertura Gileade Games, uma vez por sessão, tela "Toque para começar" e vídeo com som, toque ou tecla pula.
 - [ ] 12/12/2026, branch `feat/abertura-video-v2` (juntado e publicado em 12/12/2026): troca o vídeo da abertura pelo novo (vertical, 3,7 s).
 - [ ] 12/12/2026, branch `feat/abertura-sem-som` (PR aberto, não juntado): abertura sem som, sem a tela "Toque para começar"; começa sozinha e um toque pula.
+
+## Padrão dos jogos Gileade Games (14/12/2026)
+- Entrada com duas opções: "Login" (conta Gileade, save na nuvem) ou "Jogar como convidado" (save só no aparelho). Aqui: `src/components/EntryGate.tsx`, aparece sem conta; a escolha de convidado vale na aba (`sessionStorage gge_entrada`).
+- Nas opções de salvar: "Salvar e voltar ao Gileade Games" no menu START (`src/portal.ts`): grava na nuvem (espera até 4 s) e abre https://gileadegames.vercel.app. Branch `feat/padrao-entrada`.
