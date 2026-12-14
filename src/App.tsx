@@ -29,6 +29,10 @@ import {
   type PressedButtonsState,
 } from './components/ConsoleShell';
 import { OfflineIndicator } from './components/PWAInstallButton';
+import { EntryGate } from './components/EntryGate';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth, iniciarLogin, ssoPronto } from './sso';
+import { saveAndReturn } from './portal';
 import { gameAudio } from './game/audio';
 import { CONSOLE_OS_THEMES } from './game/consoleTheme';
 import { GamepadController } from './game/gamepad';
@@ -192,6 +196,39 @@ export default function App() {
   // PS5 Console Navigation Focus States
   const [homeFocus, setHomeFocus] = useState(0);
   const [pauseFocus, setPauseFocus] = useState(0);
+  // Entrada padrão Gileade: Login ou Jogar como convidado (escolha vale nesta aba).
+  const [entryOpen, setEntryOpen] = useState(false);
+  const [entryFocus, setEntryFocus] = useState(0);
+  const entryOpenRef = useRef(false);
+  entryOpenRef.current = entryOpen;
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let alive = true;
+    void Promise.all([auth.authStateReady(), ssoPronto]).then(() => {
+      if (!alive) return;
+      stop = onAuthStateChanged(auth, (user) => {
+        setEntryOpen(!user && sessionStorage.getItem('gge_entrada') !== 'convidado');
+      });
+    });
+    return () => {
+      alive = false;
+      stop?.();
+    };
+  }, []);
+  const chooseGuest = useCallback(() => {
+    sessionStorage.setItem('gge_entrada', 'convidado');
+    gameAudio.play('ui');
+    setEntryOpen(false);
+  }, []);
+  const chooseLogin = useCallback(() => {
+    void iniciarLogin();
+  }, []);
+  const handleSaveAndReturn = useCallback(() => {
+    if (leaving) return;
+    setLeaving(true);
+    void saveAndReturn();
+  }, [leaving]);
   const [stageFocus, setStageFocus] = useState(0);
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategoryId>('audio');
   const [settingsRow, setSettingsRow] = useState(0);
@@ -439,6 +476,16 @@ export default function App() {
   const menuNavRef = useRef<(action: MenuAction) => void>(() => {});
   menuNavRef.current = (action: MenuAction) => {
     const state = runtimeRef.current;
+    if (entryOpenRef.current) {
+      if (action === 'confirm') {
+        if (entryFocus === 0) chooseLogin();
+        else chooseGuest();
+      } else if (action !== 'back') {
+        gameAudio.play('navMove');
+        setEntryFocus((prev) => (prev + 1) % 2);
+      }
+      return;
+    }
     if (!state || state.mode === 'PLAYING') return;
     gameAudio.unlock();
 
@@ -460,10 +507,10 @@ export default function App() {
     if (state.mode === 'PAUSED') {
       if (action === 'left') {
         gameAudio.play('navMove');
-        setPauseFocus((prev) => (prev + 4) % 5);
+        setPauseFocus((prev) => (prev + 5) % 6);
       } else if (action === 'right') {
         gameAudio.play('navMove');
-        setPauseFocus((prev) => (prev + 1) % 5);
+        setPauseFocus((prev) => (prev + 1) % 6);
       } else if (action === 'back') {
         togglePause();
       } else if (action === 'confirm') {
@@ -471,7 +518,8 @@ export default function App() {
         else if (pauseFocus === 1) restartCurrentStage();
         else if (pauseFocus === 2) openStageSelect();
         else if (pauseFocus === 3) openSettings();
-        else openHomeHub();
+        else if (pauseFocus === 4) openHomeHub();
+        else handleSaveAndReturn();
       }
       return;
     }
@@ -1389,6 +1437,16 @@ export default function App() {
             </div>
           )}
 
+          {entryOpen && (
+            <EntryGate
+              focusIndex={entryFocus}
+              onFocusChange={setEntryFocus}
+              gamepadTheme={gamepadTheme}
+              onLogin={chooseLogin}
+              onGuest={chooseGuest}
+            />
+          )}
+
           {/* ==================== 3. PS5 CONTROL CENTER (START MENU) ==================== */}
           {hud.mode === 'PAUSED' && (
             <PS5ControlCenter
@@ -1404,6 +1462,8 @@ export default function App() {
               onOpenStages={openStageSelect}
               onOpenSettings={openSettings}
               onGoHome={openHomeHub}
+              onSaveAndReturn={handleSaveAndReturn}
+              leaving={leaving}
               onToggleSetting={(key) => {
                 updateSettings({ [key]: !settings[key] });
                 gameAudio.play('ui');

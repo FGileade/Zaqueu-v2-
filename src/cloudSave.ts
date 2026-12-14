@@ -71,3 +71,9 @@ export function initCloudSave() {
     schedule();
   });
 }
+
+/** Grava agora na nuvem (se houver conta) e espera terminar. */
+export function flushCloudSave(): Promise<void> {
+  schedule();
+  return queue;
+}

@@ -6,6 +6,7 @@ import {
   Gamepad2,
   Grid,
   Home,
+  LogOut,
   Monitor,
   Music,
   Play,
@@ -215,6 +216,8 @@ interface PS5ControlCenterProps {
   onOpenStages: () => void;
   onOpenSettings: () => void;
   onGoHome: () => void;
+  onSaveAndReturn: () => void;
+  leaving: boolean;
   onToggleSetting: (key: 'musicEnabled' | 'sfxEnabled' | 'rumbleEnabled') => void;
   onCycleFilter: () => void;
 }
@@ -231,6 +234,8 @@ export const PS5ControlCenter: React.FC<PS5ControlCenterProps> = ({
   onOpenStages,
   onOpenSettings,
   onGoHome,
+  onSaveAndReturn,
+  leaving,
   onToggleSetting,
   onCycleFilter,
 }) => {
@@ -298,6 +303,22 @@ export const PS5ControlCenter: React.FC<PS5ControlCenterProps> = ({
             );
           })}
         </div>
+
+        {/* Padrão Gileade: salva e abre a plataforma */}
+        <button
+          type="button"
+          disabled={leaving}
+          onMouseEnter={() => onFocusChange(5)}
+          onClick={onSaveAndReturn}
+          className={`flex min-h-[40px] w-full max-w-lg items-center justify-center gap-2 ${osTheme.cardRadius} border px-2 py-1.5 text-[11px] sm:text-xs font-semibold transition-all duration-150 cursor-pointer ${
+            focusIndex === 5
+              ? `${osTheme.focusCard} text-white`
+              : `${osTheme.cardBorder} ${osTheme.cardBg} text-[#dce4f2] ${osTheme.cardHover}`
+          }`}
+        >
+          <LogOut className={`h-3.5 w-3.5 ${focusIndex === 5 ? osTheme.accentText : ''}`} />
+          {leaving ? 'Salvando…' : 'Salvar e voltar ao Gileade Games'}
+        </button>
 
         {/* Visual Style Selector (Centered Controller Traces Only) */}
         <div

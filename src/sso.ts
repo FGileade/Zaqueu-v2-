@@ -70,6 +70,9 @@ function mostrarConta() {
   });
 }
 
+/** Termina quando o retorno do login (se houver) foi tratado. */
+export let ssoPronto: Promise<void> = Promise.resolve();
+
 export function initSso() {
   mostrarConta();
   if (location.pathname === '/sso/iniciar') {
@@ -79,6 +82,6 @@ export function initSso() {
       else return iniciarLogin();
     });
   } else if (location.pathname === '/sso/retorno') {
-    void concluirLogin().catch(() => {});
+    ssoPronto = concluirLogin().catch(() => {});
   }
 }
