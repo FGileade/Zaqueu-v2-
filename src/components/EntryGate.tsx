@@ -3,7 +3,7 @@ import { LogIn, UserRound } from 'lucide-react';
 import { CONSOLE_OS_THEMES } from '../game/consoleTheme';
 import type { GamepadTheme } from '../game/types';
 
-// Padrão Gileade Games: na entrada, "Login" (save na nuvem) ou "Jogar como convidado" (só no aparelho).
+// Padrão Gileade Games: na entrada, "Login" (salva na conta) ou "Jogar como convidado" (não salva).
 interface EntryGateProps {
   focusIndex: number; // 0 = Login, 1 = convidado
   onFocusChange: (idx: number) => void;
@@ -15,8 +15,8 @@ interface EntryGateProps {
 export const EntryGate: React.FC<EntryGateProps> = ({ focusIndex, onFocusChange, gamepadTheme, onLogin, onGuest }) => {
   const osTheme = CONSOLE_OS_THEMES[gamepadTheme];
   const options = [
-    { id: 0, label: 'Login', detail: 'Conta Gileade Games, save na nuvem', Icon: LogIn, onClick: onLogin },
-    { id: 1, label: 'Jogar como convidado', detail: 'Salva só neste aparelho', Icon: UserRound, onClick: onGuest },
+    { id: 0, label: 'Login', detail: 'Conta Gileade Games: seu progresso fica salvo', Icon: LogIn, onClick: onLogin },
+    { id: 1, label: 'Jogar como convidado', detail: 'Joga sem salvar. Para salvar, entre com a conta', Icon: UserRound, onClick: onGuest },
   ];
   return (
     <div

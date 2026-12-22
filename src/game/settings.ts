@@ -1,3 +1,4 @@
+import { writeProgressRaw } from '../progressStore';
 export type DifficultyMode = 'story' | 'normal' | 'master';
 export type ScreenFilterMode = 'crisp' | 'crt' | 'warm';
 
@@ -16,7 +17,6 @@ export interface PlayerSettings {
 }
 
 const SETTINGS_STORAGE_KEY = 'zaqueu_console_settings_v1';
-const PROGRESS_STORAGE_KEY = 'zaqueu_jerico_progress_v1';
 
 export function getDefaultSettings(): PlayerSettings {
   const prefersReduced =
@@ -87,12 +87,8 @@ export function savePlayerSettings(settings: PlayerSettings): void {
 
 export function resetSavedProgress(): void {
   if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.removeItem(PROGRESS_STORAGE_KEY);
-    window.dispatchEvent(new Event('zaqueu:reset'));
-  } catch {
-    // Ignore storage errors
-  }
+  writeProgressRaw(null);
+  window.dispatchEvent(new Event('zaqueu:reset'));
 }
 
 function clampVolume(val: unknown, fallback: number): number {

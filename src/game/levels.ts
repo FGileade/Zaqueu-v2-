@@ -1,11 +1,11 @@
 import type { SavedProgress, StageData, StoryPage } from './types';
+import { readProgressRaw, writeProgressRaw } from '../progressStore';
 
 export const CW = 720;
 export const CH = 480;
 export const VW = 240;
 export const VH = 160;
 
-const STORAGE_KEY = 'zaqueu_jerico_progress_v1';
 
 export const JESUS_ENCOUNTER_PAGES: StoryPage[] = [
   {
@@ -1016,7 +1016,7 @@ export function createDefaultProgress(): SavedProgress {
 export function loadProgress(): SavedProgress {
   if (typeof window === 'undefined') return createDefaultProgress();
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = readProgressRaw();
     if (!raw) return createDefaultProgress();
     const parsed = JSON.parse(raw) as Partial<SavedProgress>;
     return {
@@ -1056,12 +1056,8 @@ export function saveStageClear(
   };
 
   if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      window.dispatchEvent(new Event('zaqueu:save'));
-    } catch {
-      // Ignore storage quota errors
-    }
+    writeProgressRaw(JSON.stringify(next));
+    window.dispatchEvent(new Event('zaqueu:save'));
   }
   return next;
 }

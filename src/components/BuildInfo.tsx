@@ -10,10 +10,10 @@ const publicado = new Intl.DateTimeFormat('pt-BR', {
   .replace(', ', ' às ');
 
 const SAVE = {
-  local: 'Progresso salvo só neste aparelho.',
-  sincronizando: 'Sincronizando o progresso...',
-  nuvem: 'Progresso salvo na nuvem.',
-  erro: 'Sem acesso à nuvem agora. O progresso segue salvo neste aparelho.',
+  convidado: 'Convidado: o progresso não é salvo. Entre com a conta para salvar.',
+  sincronizando: 'Salvando o progresso na conta...',
+  nuvem: 'Progresso salvo na conta.',
+  erro: 'Sem acesso à internet agora. O progresso não foi salvo; tento de novo quando a conexão voltar.',
 };
 
 export function BuildInfo() {
