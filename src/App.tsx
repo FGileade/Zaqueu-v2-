@@ -1447,6 +1447,17 @@ export default function App() {
             />
           )}
 
+          {/* Logomarca oficial da plataforma: entrada e tela inicial */}
+          {hud.mode === 'TITLE' && (
+            <img
+              src="/brand/logo-oficial-azul-v1.png"
+              alt="Gileade Games"
+              width={455}
+              height={497}
+              className="pointer-events-none absolute left-2 top-2 z-50 h-[24%] max-h-24 min-h-12 w-auto rounded-xl border border-[#54a5f6]/70 bg-[#0e101d] object-contain p-1.5 shadow-lg"
+            />
+          )}
+
           {/* ==================== 3. PS5 CONTROL CENTER (START MENU) ==================== */}
           {hud.mode === 'PAUSED' && (
             <PS5ControlCenter
