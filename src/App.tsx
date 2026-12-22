@@ -1450,11 +1450,11 @@ export default function App() {
           {/* Logomarca oficial da plataforma: entrada e tela inicial */}
           {hud.mode === 'TITLE' && (
             <img
-              src="/brand/logo-oficial-v1.png"
+              src="/brand/logo-oficial-azul-v1.png"
               alt="Gileade Games"
               width={455}
               height={497}
-              className="pointer-events-none absolute left-2 top-2 z-50 h-[24%] max-h-24 min-h-12 w-auto rounded-xl border border-white/60 bg-[#0e101d]/90 object-contain p-1.5 shadow-lg"
+              className="pointer-events-none absolute left-2 top-2 z-50 h-[24%] max-h-24 min-h-12 w-auto rounded-xl border border-[#54a5f6]/70 bg-[#0e101d] object-contain p-1.5 shadow-lg"
             />
           )}
 
