@@ -30,3 +30,10 @@
 ## Padrão dos jogos Gileade Games (14/12/2026)
 - Entrada com duas opções: "Login" (conta Gileade, save na nuvem) ou "Jogar como convidado" (save só no aparelho). Aqui: `src/components/EntryGate.tsx`, aparece sem conta; a escolha de convidado vale na aba (`sessionStorage gge_entrada`).
 - Nas opções de salvar: "Salvar e voltar ao Gileade Games" no menu START (`src/portal.ts`): grava na nuvem (espera até 4 s) e abre https://gileadegames.vercel.app. Branch `feat/padrao-entrada`.
+
+## Padrão completo em prévia (22/12/2026, branch `feat/padrao-gileade-games`)
+- Peças comuns a todos os jogos em `src/gileade/`: salvar, instalar, tela cheia, controle, voltar, suporte. Mudou aqui, muda em todos.
+- 3 slots na conta (`main`, `2`, `3`); `src/cloudSave.ts` continua dono do save e dos eventos `zaqueu:*`. "Apagar" apaga só o slot em uso.
+- Os slots 2 e 3 dependem das regras do Firestore aceitarem os três: publicar as regras ANTES deste jogo.
+- `src/portal.ts` e `src/hooks/usePWAInstall.ts` saíram; as peças novas fazem o trabalho deles.
+- Ponto de volta: main b7a019f.

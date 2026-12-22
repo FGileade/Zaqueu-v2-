@@ -3,15 +3,20 @@ import {
   ChevronLeft,
   ChevronRight,
   Coins,
+  Download,
+  FolderOpen,
   Gamepad2,
   Grid,
   Home,
+  LifeBuoy,
+  LogIn,
   LogOut,
   Monitor,
   Music,
   Play,
   RefreshCw,
   RotateCcw,
+  Save,
   Settings,
   SlidersHorizontal,
   Trash2,
@@ -26,7 +31,8 @@ import type { UpdateStatus } from '../hooks/useAppUpdater';
 import { BuildInfo } from './BuildInfo';
 import { CONSOLE_THEMES } from './ConsoleShell';
 import { ControllerTraceIcon } from './ControllerTraceIcon';
-import { PWAInstallButton } from './PWAInstallButton';
+import { abrirSuporte } from '../gileade';
+import { openInstaller, PWAInstallButton, useInstalled } from './PWAInstallButton';
 
 export type SettingsCategoryId = 'audio' | 'controls' | 'display' | 'gameplay' | 'updates';
 
@@ -45,7 +51,7 @@ export const SETTINGS_ROW_COUNTS: Record<SettingsCategoryId, number> = {
   audio: 5,
   controls: 3,
   display: 4,
-  gameplay: 3,
+  gameplay: 7,
   updates: 1,
 };
 
@@ -216,8 +222,10 @@ interface PS5ControlCenterProps {
   onOpenStages: () => void;
   onOpenSettings: () => void;
   onGoHome: () => void;
-  onSaveAndReturn: () => void;
-  leaving: boolean;
+  onSave: () => void;
+  onReturn: () => void;
+  /** Convidado joga sem salvar. */
+  guest: boolean;
   onToggleSetting: (key: 'musicEnabled' | 'sfxEnabled' | 'rumbleEnabled') => void;
   onCycleFilter: () => void;
 }
@@ -234,8 +242,9 @@ export const PS5ControlCenter: React.FC<PS5ControlCenterProps> = ({
   onOpenStages,
   onOpenSettings,
   onGoHome,
-  onSaveAndReturn,
-  leaving,
+  onSave,
+  onReturn,
+  guest,
   onToggleSetting,
   onCycleFilter,
 }) => {
@@ -304,21 +313,30 @@ export const PS5ControlCenter: React.FC<PS5ControlCenterProps> = ({
           })}
         </div>
 
-        {/* Padrão Gileade: salva e abre a plataforma */}
+        {/* Padrão Gileade: slot e as três opções de salvar; o convidado recebe o convite para entrar */}
         <button
           type="button"
-          disabled={leaving}
           onMouseEnter={() => onFocusChange(5)}
-          onClick={onSaveAndReturn}
+          onClick={onSave}
           className={`flex min-h-[40px] w-full max-w-lg items-center justify-center gap-2 ${osTheme.cardRadius} border px-2 py-1.5 text-[11px] sm:text-xs font-semibold transition-all duration-150 cursor-pointer ${
             focusIndex === 5
               ? `${osTheme.focusCard} text-white`
               : `${osTheme.cardBorder} ${osTheme.cardBg} text-[#dce4f2] ${osTheme.cardHover}`
           }`}
         >
-          <LogOut className={`h-3.5 w-3.5 ${focusIndex === 5 ? osTheme.accentText : ''}`} />
-          {leaving ? 'Salvando…' : 'Salvar e voltar ao Gileade Games'}
+          <Save className={`h-3.5 w-3.5 ${focusIndex === 5 ? osTheme.accentText : ''}`} />
+          {guest ? 'Login para salvar' : 'Salvar'}
         </button>
+        {guest && (
+          <button
+            type="button"
+            onClick={onReturn}
+            className={`flex min-h-[40px] w-full max-w-lg items-center justify-center gap-2 ${osTheme.cardRadius} border px-2 py-1.5 text-[11px] sm:text-xs font-semibold transition-all duration-150 cursor-pointer ${osTheme.cardBorder} ${osTheme.cardBg} text-[#dce4f2] ${osTheme.cardHover}`}
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Retornar à Gileade Games
+          </button>
+        )}
 
         {/* Visual Style Selector (Centered Controller Traces Only) */}
         <div
@@ -439,6 +457,10 @@ interface PS5SettingsMenuProps {
   onTestRumble: () => void;
   onRestoreDefaults: () => void;
   onRequestClearProgress: () => void;
+  /** Nome da conta; null = convidado. */
+  accountName: string | null;
+  onAccount: () => void;
+  onLoad: () => void;
   updateStatus: UpdateStatus;
   updateMessage: string | null;
   isCheckingUpdate: boolean;
@@ -462,12 +484,16 @@ export const PS5SettingsMenu: React.FC<PS5SettingsMenuProps> = ({
   onTestRumble,
   onRestoreDefaults,
   onRequestClearProgress,
+  accountName,
+  onAccount,
+  onLoad,
   updateStatus,
   updateMessage,
   isCheckingUpdate,
   onCheckForUpdates,
   onClose,
 }) => {
+  const installed = useInstalled();
   const themeSpec = CONSOLE_THEMES[gamepadTheme];
   const osTheme = CONSOLE_OS_THEMES[gamepadTheme];
   const confirmGlyph = themeSpec.faceButtons.find((b) => b.action === 'jump')?.label ?? 'A';
@@ -964,6 +990,90 @@ export const PS5SettingsMenu: React.FC<PS5SettingsMenuProps> = ({
                   <span>{confirmResetArmed ? 'Confirmar' : 'Apagar'}</span>
                 </button>
               </div>
+
+              <div
+                onMouseEnter={() => {
+                  onPaneFocusChange('panel');
+                  onRowFocusChange(3);
+                }}
+                className={rowClass(3)}
+              >
+                <span className="text-xs font-semibold text-white">{accountName ? `Conta: ${accountName}` : 'Convidado: não salva'}</span>
+                <button
+                  type="button"
+                  data-sem-tela-cheia
+                  onClick={onAccount}
+                  className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${osTheme.actionButtonTint}`}
+                >
+                  <LogIn className="h-3.5 w-3.5" />
+                  <span>{accountName ? 'Sair da conta' : 'Login'}</span>
+                </button>
+              </div>
+
+              <div
+                onMouseEnter={() => {
+                  onPaneFocusChange('panel');
+                  onRowFocusChange(4);
+                }}
+                className={rowClass(4)}
+              >
+                <span className="text-xs font-semibold text-white">Partidas salvas</span>
+                <button
+                  type="button"
+                  onClick={onLoad}
+                  className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${osTheme.actionButtonTint}`}
+                >
+                  <FolderOpen className="h-3.5 w-3.5" />
+                  <span>Carregar</span>
+                </button>
+              </div>
+
+              <div
+                onMouseEnter={() => {
+                  onPaneFocusChange('panel');
+                  onRowFocusChange(5);
+                }}
+                className={rowClass(5)}
+              >
+                <span className="text-xs font-semibold text-white">Aplicativo</span>
+                {installed ? (
+                  <span className="text-xs text-[#dce4f2]">Instalado</span>
+                ) : (
+                  <button
+                  type="button"
+                  onClick={openInstaller}
+                  className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${osTheme.actionButtonTint}`}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Instalar o jogo</span>
+                </button>
+                )}
+              </div>
+
+              <div
+                onMouseEnter={() => {
+                  onPaneFocusChange('panel');
+                  onRowFocusChange(6);
+                }}
+                className={rowClass(6)}
+              >
+                <span className="text-xs font-semibold text-white">Ajuda e suporte</span>
+                <button
+                  type="button"
+                  onClick={() => abrirSuporte('o Zaqueu')}
+                  className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${osTheme.actionButtonTint}`}
+                >
+                  <LifeBuoy className="h-3.5 w-3.5" />
+                  <span>Abrir</span>
+                </button>
+              </div>
+
+              <p className="py-1 text-center text-[11px] text-[#dce4f2]">
+                Developed by{' '}
+                <a href="https://gileadehub.com.br/" target="_blank" rel="noopener noreferrer" className="font-semibold text-[#7cbcff]">
+                  Gileade HUB
+                </a>
+              </p>
             </>
           )}
 
