@@ -15,8 +15,8 @@ interface EntryGateProps {
 export const EntryGate: React.FC<EntryGateProps> = ({ focusIndex, onFocusChange, gamepadTheme, onLogin, onGuest }) => {
   const osTheme = CONSOLE_OS_THEMES[gamepadTheme];
   const options = [
-    { id: 0, label: 'Login', detail: 'Conta Gileade Games: seu progresso fica salvo', Icon: LogIn, onClick: onLogin },
-    { id: 1, label: 'Jogar como convidado', detail: 'Joga sem salvar. Para salvar, entre com a conta', Icon: UserRound, onClick: onGuest },
+    { id: 0, label: 'Login', detail: 'Conta Gileade Games', Icon: LogIn, onClick: onLogin },
+    { id: 1, label: 'Jogar como convidado', detail: 'Entra direto no jogo', Icon: UserRound, onClick: onGuest },
   ];
   return (
     <div
@@ -33,6 +33,7 @@ export const EntryGate: React.FC<EntryGateProps> = ({ focusIndex, onFocusChange,
               key={id}
               type="button"
               autoFocus={id === 0}
+              data-sem-tela-cheia={id === 0 ? '' : undefined}
               onMouseEnter={() => onFocusChange(id)}
               onFocus={() => onFocusChange(id)}
               onClick={onClick}
@@ -49,6 +50,9 @@ export const EntryGate: React.FC<EntryGateProps> = ({ focusIndex, onFocusChange,
           );
         })}
       </div>
+      <p className="max-w-sm text-center text-[11px] sm:text-xs text-[#dce4f2]">
+        Login salva o progresso na sua conta Gileade Games. Convidado joga sem salvar.
+      </p>
     </div>
   );
 };

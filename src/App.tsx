@@ -28,11 +28,14 @@ import {
   type ConsoleButtonId,
   type PressedButtonsState,
 } from './components/ConsoleShell';
-import { OfflineIndicator } from './components/PWAInstallButton';
 import { EntryGate } from './components/EntryGate';
-import { onAuthStateChanged } from 'firebase/auth';
+import { OfflineIndicator, openInstaller } from './components/PWAInstallButton';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { auth, iniciarLogin, ssoPronto } from './sso';
-import { saveAndReturn } from './portal';
+import { activeSlot, listSlots, loadSlot, saveToSlot } from './cloudSave';
+import {
+  abrirCarregar, abrirSalvar, abrirSuporte, iniciarTela, iniciarVoltar, irParaPlataforma, jogoInstalado,
+} from './gileade';
 import { gameAudio } from './game/audio';
 import { CONSOLE_OS_THEMES } from './game/consoleTheme';
 import { GamepadController } from './game/gamepad';
@@ -201,13 +204,14 @@ export default function App() {
   const [entryFocus, setEntryFocus] = useState(0);
   const entryOpenRef = useRef(false);
   entryOpenRef.current = entryOpen;
-  const [leaving, setLeaving] = useState(false);
+  const [accountName, setAccountName] = useState<string | null>(null);
   useEffect(() => {
     let stop: (() => void) | undefined;
     let alive = true;
     void Promise.all([auth.authStateReady(), ssoPronto]).then(() => {
       if (!alive) return;
       stop = onAuthStateChanged(auth, (user) => {
+        setAccountName(user ? user.displayName || user.email || 'Gileade Games' : null);
         setEntryOpen(!user && sessionStorage.getItem('gge_entrada') !== 'convidado');
       });
     });
@@ -224,11 +228,6 @@ export default function App() {
   const chooseLogin = useCallback(() => {
     void iniciarLogin();
   }, []);
-  const handleSaveAndReturn = useCallback(() => {
-    if (leaving) return;
-    setLeaving(true);
-    void saveAndReturn();
-  }, [leaving]);
   const [stageFocus, setStageFocus] = useState(0);
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategoryId>('audio');
   const [settingsRow, setSettingsRow] = useState(0);
@@ -434,6 +433,34 @@ export default function App() {
     syncHudNow();
   }, [refreshProgress, syncHudNow]);
 
+  const handleSave = useCallback(() => {
+    gameAudio.unlock();
+    abrirSalvar({
+      conta: Boolean(auth.currentUser),
+      listar: listSlots,
+      slotEmUso: activeSlot,
+      gravar: saveToSlot,
+      nota: 'O save guarda as fases concluídas. A fase em andamento recomeça do início.',
+      aoContinuar: () => {
+        if (runtimeRef.current?.mode === 'PAUSED') togglePause();
+      },
+      aoSair: openHomeHub,
+      aoEntrar: chooseLogin,
+    });
+  }, [chooseLogin, openHomeHub, togglePause]);
+
+  const handleLoad = useCallback(() => {
+    if (!auth.currentUser) return handleSave(); // convidado: convite para entrar
+    abrirCarregar({ listar: listSlots, carregar: loadSlot, aoCarregar: openHomeHub });
+  }, [handleSave, openHomeHub]);
+
+  const handleAccount = useCallback(() => {
+    if (!auth.currentUser) return chooseLogin();
+    sessionStorage.removeItem('gge_entrada');
+    openHomeHub();
+    void signOut(auth);
+  }, [chooseLogin, openHomeHub]);
+
   const handleTestRumble = useCallback(() => {
     gameAudio.unlock();
     gameAudio.play('ui');
@@ -519,7 +546,7 @@ export default function App() {
         else if (pauseFocus === 2) openStageSelect();
         else if (pauseFocus === 3) openSettings();
         else if (pauseFocus === 4) openHomeHub();
-        else handleSaveAndReturn();
+        else handleSave();
       }
       return;
     }
@@ -675,6 +702,14 @@ export default function App() {
           handleRestoreDefaults();
         } else if (settingsRow === 2 && action === 'confirm') {
           handleRequestClearProgress();
+        } else if (settingsRow === 3 && action === 'confirm') {
+          handleAccount();
+        } else if (settingsRow === 4 && action === 'confirm') {
+          handleLoad();
+        } else if (settingsRow === 5 && action === 'confirm') {
+          if (!jogoInstalado()) openInstaller();
+        } else if (settingsRow === 6 && action === 'confirm') {
+          abrirSuporte('o Zaqueu');
         } else if (action === 'left') {
           setSettingsPane('rail');
           gameAudio.play('navMove');
@@ -797,20 +832,27 @@ export default function App() {
     };
   }, []);
 
-  // Fullscreen on start (upon first user interaction)
+  // Padrão Gileade Games: tela cheia, controle e botão voltar olham para o estado atual.
+  const shellRef = useRef({ pause: () => {}, back: () => false as boolean });
+  shellRef.current = {
+    pause: () => {
+      if (runtimeRef.current?.mode === 'PLAYING') togglePause();
+    },
+    back: () => {
+      const mode = runtimeRef.current?.mode;
+      if (entryOpen || !mode || mode === 'TITLE') return false;
+      if (mode === 'PLAYING') togglePause();
+      else if (mode === 'STORY') openHomeHub();
+      else menuNavRef.current('back');
+      return true;
+    },
+  };
   useEffect(() => {
-    const tryFullscreen = () => {
-      if (typeof document === 'undefined') return;
-      if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen?.().catch(() => {});
-      }
-    };
-    window.addEventListener('pointerdown', tryFullscreen, { once: true });
-    window.addEventListener('keydown', tryFullscreen, { once: true });
-    return () => {
-      window.removeEventListener('pointerdown', tryFullscreen);
-      window.removeEventListener('keydown', tryFullscreen);
-    };
+    iniciarTela({
+      pausar: () => shellRef.current.pause(),
+      pausado: () => runtimeRef.current?.mode === 'PAUSED',
+    });
+    return iniciarVoltar(() => shellRef.current.back());
   }, []);
 
   // Auto-scroll focused stage card into view when navigating Stage Select with Gamepad / D-Pad / Keyboard
@@ -1227,7 +1269,7 @@ export default function App() {
       >
         {/* Compact Screen-Top HUD Strip (toggleable in Console Settings) */}
         {settings.showHudBar && (
-          <div className="mb-1 shrink-0 flex flex-wrap items-center justify-between gap-x-2.5 gap-y-0.5 px-0.5 text-[10px] sm:text-xs">
+          <div className="gg-hud mb-1 shrink-0 flex flex-wrap items-center justify-between gap-x-2.5 gap-y-0.5 px-0.5 text-[10px] sm:text-xs">
             <div className="flex items-center gap-2">
               <span className={`inline-flex items-center gap-1 font-semibold ${stealthInfo.color}`}>
                 <StealthIcon className="h-3.5 w-3.5" />
@@ -1250,7 +1292,7 @@ export default function App() {
 
         {/* 3:2 Recessed LCD Handheld Screen (auto-constrained to fit 100dvh on portrait, landscape & desktop) */}
         <div
-          className={`relative mx-auto w-full aspect-[3/2] max-h-full md:max-w-[calc((100dvh-148px)*1.5)] overflow-hidden rounded-xl bg-[#0b0908] transition-colors duration-300 ${osTheme.bezelBorder}`}
+          className={`gg-tela relative mx-auto w-full aspect-[3/2] max-h-full md:max-w-[calc((100dvh-148px)*1.5)] overflow-hidden rounded-xl bg-[#0b0908] transition-colors duration-300 ${osTheme.bezelBorder}`}
         >
           <canvas
             ref={canvasRef}
@@ -1473,8 +1515,9 @@ export default function App() {
               onOpenStages={openStageSelect}
               onOpenSettings={openSettings}
               onGoHome={openHomeHub}
-              onSaveAndReturn={handleSaveAndReturn}
-              leaving={leaving}
+              onSave={handleSave}
+              onReturn={irParaPlataforma}
+              guest={!accountName}
               onToggleSetting={(key) => {
                 updateSettings({ [key]: !settings[key] });
                 gameAudio.play('ui');
@@ -1502,6 +1545,9 @@ export default function App() {
               onTestRumble={handleTestRumble}
               onRestoreDefaults={handleRestoreDefaults}
               onRequestClearProgress={handleRequestClearProgress}
+              accountName={accountName}
+              onAccount={handleAccount}
+              onLoad={handleLoad}
               updateStatus={updater.status}
               updateMessage={updater.message}
               isCheckingUpdate={updater.isBusy}
