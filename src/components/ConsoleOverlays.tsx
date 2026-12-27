@@ -81,7 +81,7 @@ function formatSeconds(seconds: number): string {
 
 /* ==================== 1. CONSOLE HOME HUB (CLEAN, 1 PRIMARY ACTION) ==================== */
 interface PS5HomeHubProps {
-  focusIndex: number; // 0 = Jogar/Continuar, 1 = Fases, 2 = Ajustes
+  focusIndex: number; // 0 = Jogar/Continuar, 1 = Fases, 2 = Configurações
   onFocusChange: (idx: number) => void;
   nextStageIndex: number;
   nextStageTitle: string;
@@ -194,7 +194,7 @@ export const PS5HomeHub: React.FC<PS5HomeHubProps> = ({
               }`}
             >
               <Settings className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${focusIndex === 2 ? osTheme.accentText : 'text-[#9aa8c0]'}`} />
-              <span>Ajustes</span>
+              <span>Configurações</span>
             </button>
           </div>
         </div>
@@ -261,7 +261,7 @@ export const PS5ControlCenter: React.FC<PS5ControlCenterProps> = ({
     { id: 0, label: 'Continuar', Icon: Play, onClick: onResume, primary: true },
     { id: 1, label: 'Reiniciar', Icon: RotateCcw, onClick: onRestart, primary: false },
     { id: 2, label: 'Fases', Icon: Grid, onClick: onOpenStages, primary: false },
-    { id: 3, label: 'Ajustes', Icon: Settings, onClick: onOpenSettings, primary: false },
+    { id: 3, label: 'Configurações', Icon: Settings, onClick: onOpenSettings, primary: false },
     { id: 4, label: 'Início', Icon: Home, onClick: onGoHome, primary: false },
   ];
 
@@ -609,7 +609,7 @@ export const PS5SettingsMenu: React.FC<PS5SettingsMenuProps> = ({
         <div className="flex items-center gap-2 min-w-0">
           <Settings className={`h-4 w-4 shrink-0 ${osTheme.accentText}`} />
           <h2 className="font-display text-sm sm:text-base font-bold text-white truncate">
-            Ajustes
+            Configurações
           </h2>
         </div>
 

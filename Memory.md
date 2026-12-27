@@ -37,3 +37,6 @@
 - Os slots 2 e 3 dependem das regras do Firestore aceitarem os três: publicar as regras ANTES deste jogo.
 - `src/portal.ts` e `src/hooks/usePWAInstall.ts` saíram; as peças novas fazem o trabalho deles.
 - Ponto de volta: main b7a019f.
+
+## Carcaça Xbox como padrão (27/12/2026, branch `feat/carcaca-xbox`, PR em rascunho, NÃO publicar sem o sim do Gileade)
+- Padrão passa a ser a carcaça "Verde-escuro" (`xbox`); quem já jogava passa uma vez (`zaqueu_gamepad_theme_v`). Nomes: Claro, Verde-escuro, Azul e vermelho. "Ajustes" virou "Configurações".

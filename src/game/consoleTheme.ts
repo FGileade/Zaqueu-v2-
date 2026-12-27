@@ -49,10 +49,10 @@ export interface ConsoleOSVisualTheme {
 export const CONSOLE_OS_THEMES: Record<GamepadTheme, ConsoleOSVisualTheme> = {
   playstation: {
     id: 'playstation',
-    brandName: 'Estilo 1',
+    brandName: 'Claro',
     osName: 'Portátil',
     startMenuTitle: 'Menu START',
-    settingsTitle: 'Ajustes',
+    settingsTitle: 'Configurações',
     pageBg: 'bg-[radial-gradient(ellipse_at_top,#182a52_0%,#080c16_58%,#03050a_100%)]',
     shellBg: 'bg-gradient-to-b from-[#111622] via-[#0b0f18] to-[#06090f]',
     shellRadius: 'rounded-[34px] sm:rounded-[48px]',
@@ -107,10 +107,10 @@ export const CONSOLE_OS_THEMES: Record<GamepadTheme, ConsoleOSVisualTheme> = {
 
   xbox: {
     id: 'xbox',
-    brandName: 'Estilo 2',
+    brandName: 'Verde-escuro',
     osName: 'Portátil',
     startMenuTitle: 'Menu START',
-    settingsTitle: 'Ajustes',
+    settingsTitle: 'Configurações',
     pageBg: 'bg-[radial-gradient(ellipse_at_top,#122d1a_0%,#080c09_58%,#040605_100%)]',
     shellBg: 'bg-gradient-to-b from-[#232824] via-[#151916] to-[#0c0f0d]',
     shellRadius: 'rounded-[24px] sm:rounded-[34px]',
@@ -166,10 +166,10 @@ export const CONSOLE_OS_THEMES: Record<GamepadTheme, ConsoleOSVisualTheme> = {
 
   nintendo: {
     id: 'nintendo',
-    brandName: 'Estilo 3',
+    brandName: 'Azul e vermelho',
     osName: 'Portátil',
     startMenuTitle: 'Menu START',
-    settingsTitle: 'Ajustes',
+    settingsTitle: 'Configurações',
     pageBg: 'bg-[radial-gradient(ellipse_at_top,#212834_0%,#11151b_60%,#090b0f_100%)]',
     shellBg: 'bg-[#14171d]',
     shellRadius: 'rounded-[38px] sm:rounded-[58px]',
