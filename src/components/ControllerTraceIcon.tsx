@@ -27,7 +27,7 @@ export const ControllerTraceIcon: React.FC<ControllerTraceIconProps> = ({
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         role="img"
-        aria-label="Estilo 1"
+        aria-label="Claro"
         className={className}
       >
         <defs>
@@ -109,7 +109,7 @@ export const ControllerTraceIcon: React.FC<ControllerTraceIconProps> = ({
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         role="img"
-        aria-label="Estilo 2"
+        aria-label="Verde-escuro"
         className={className}
       >
         <defs>
@@ -183,7 +183,7 @@ export const ControllerTraceIcon: React.FC<ControllerTraceIconProps> = ({
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       role="img"
-      aria-label="Estilo 3"
+      aria-label="Azul e vermelho"
       className={className}
     >
       <defs>

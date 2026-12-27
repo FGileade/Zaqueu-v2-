@@ -81,10 +81,16 @@ import type {
 } from './game/types';
 
 const THEME_STORAGE_KEY = 'zaqueu_gamepad_theme_v1';
+const THEME_VERSION_KEY = 'zaqueu_gamepad_theme_v';
 
 function loadSavedTheme(): GamepadTheme {
-  if (typeof window === 'undefined') return 'playstation';
+  if (typeof window === 'undefined') return 'xbox';
   try {
+    // Padrão Xbox: quem já jogava passa uma vez; a escolha feita depois é respeitada.
+    if (window.localStorage.getItem(THEME_VERSION_KEY) !== '2') {
+      window.localStorage.setItem(THEME_STORAGE_KEY, 'xbox');
+      window.localStorage.setItem(THEME_VERSION_KEY, '2');
+    }
     const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
     if (raw === 'nintendo' || raw === 'playstation' || raw === 'xbox') {
       return raw;
@@ -92,7 +98,7 @@ function loadSavedTheme(): GamepadTheme {
   } catch {
     // Ignore storage read errors
   }
-  return 'playstation';
+  return 'xbox';
 }
 
 function formatClock(seconds: number): string {

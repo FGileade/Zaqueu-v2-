@@ -69,7 +69,7 @@ interface ConsoleThemeSpec {
 export const CONSOLE_THEMES: Record<GamepadTheme, ConsoleThemeSpec> = {
   xbox: {
     id: 'xbox',
-    name: 'Estilo 2',
+    name: 'Verde-escuro',
     lLabel: 'LB',
     rLabel: 'RB',
     dpadArrowColor: 'text-[#84eb95]',
@@ -113,7 +113,7 @@ export const CONSOLE_THEMES: Record<GamepadTheme, ConsoleThemeSpec> = {
   },
   playstation: {
     id: 'playstation',
-    name: 'Estilo 1',
+    name: 'Claro',
     lLabel: 'L1',
     rLabel: 'R1',
     dpadArrowColor: 'text-[#2b3b57]',
@@ -157,7 +157,7 @@ export const CONSOLE_THEMES: Record<GamepadTheme, ConsoleThemeSpec> = {
   },
   nintendo: {
     id: 'nintendo',
-    name: 'Estilo 3',
+    name: 'Azul e vermelho',
     lLabel: 'L',
     rLabel: 'R',
     dpadArrowColor: 'text-[#e3eaf5]',
